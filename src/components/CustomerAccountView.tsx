@@ -1,0 +1,237 @@
+import React, { useState } from 'react';
+import { useStore } from '../context/StoreContext';
+import { User, Package, MapPin, Phone, Mail, CheckCircle2, ArrowRight, Clock } from 'lucide-react';
+
+export const CustomerAccountView: React.FC = () => {
+  const { currentUser, updateUserProfile, orders, setActiveTrackingOrderId, setActiveTab } = useStore();
+  const [isEditing, setIsEditing] = useState(false);
+  const [formData, setFormData] = useState({
+    name: currentUser.name,
+    email: currentUser.email,
+    phone: currentUser.phone,
+    address: currentUser.address,
+    city: currentUser.city
+  });
+  const [saveSuccess, setSaveSuccess] = useState(false);
+
+  // Customer's specific orders
+  const myOrders = orders; // in prototype all placed orders are associated or filter by email
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateUserProfile(formData);
+    setIsEditing(false);
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 2000);
+  };
+
+  const handleTrackOrder = (orderId: string) => {
+    setActiveTrackingOrderId(orderId);
+    setActiveTab('tracking');
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
+      {/* Title */}
+      <div>
+        <div className="text-xs font-mono text-cyan-400 uppercase tracking-wider mb-1">
+          CUSTOMER ACCOUNT (PRD SECTION 7.1)
+        </div>
+        <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
+          My Account & Order History
+        </h2>
+        <p className="text-xs sm:text-sm text-neutral-400 mt-1">
+          Manage your verified shipping address, contact profile, and past automotive accessory purchases.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+        
+        {/* Profile Card */}
+        <div className="md:col-span-4 bg-neutral-900 border border-neutral-800 rounded-2xl p-5 sm:p-6 space-y-5 h-fit">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center font-display font-bold text-lg">
+              {currentUser.name.slice(0, 2).toUpperCase()}
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white">{currentUser.name}</h3>
+              <p className="text-xs text-neutral-400">Verified Customer</p>
+            </div>
+          </div>
+
+          {saveSuccess && (
+            <div className="p-2.5 rounded-lg bg-emerald-950/60 border border-emerald-800 text-xs text-emerald-300 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Profile updated successfully!</span>
+            </div>
+          )}
+
+          {!isEditing ? (
+            <div className="space-y-3 text-xs text-neutral-300">
+              <div className="flex items-center gap-2.5 text-neutral-400">
+                <Mail className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span className="truncate">{currentUser.email}</span>
+              </div>
+              <div className="flex items-center gap-2.5 text-neutral-400">
+                <Phone className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>{currentUser.phone}</span>
+              </div>
+              <div className="flex items-start gap-2.5 text-neutral-400">
+                <MapPin className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                <span>{currentUser.address}, {currentUser.city}</span>
+              </div>
+
+              <button
+                onClick={() => setIsEditing(true)}
+                className="w-full mt-3 py-2 bg-neutral-800 hover:bg-neutral-700 text-white rounded-lg text-xs font-semibold border border-neutral-700 transition-colors cursor-pointer"
+              >
+                Edit Profile Info
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSave} className="space-y-3">
+              <div>
+                <label className="block text-[10px] font-mono text-neutral-400 mb-1">Full Name</label>
+                <input
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  className="w-full bg-neutral-950 border border-neutral-700 rounded p-2 text-xs text-white"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-mono text-neutral-400 mb-1">Phone</label>
+                <input
+                  type="text"
+                  value={formData.phone}
+                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                  className="w-full bg-neutral-950 border border-neutral-700 rounded p-2 text-xs text-white"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-mono text-neutral-400 mb-1">Street Address</label>
+                <input
+                  type="text"
+                  value={formData.address}
+                  onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                  className="w-full bg-neutral-950 border border-neutral-700 rounded p-2 text-xs text-white"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-mono text-neutral-400 mb-1">City</label>
+                <input
+                  type="text"
+                  value={formData.city}
+                  onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                  className="w-full bg-neutral-950 border border-neutral-700 rounded p-2 text-xs text-white"
+                  required
+                />
+              </div>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="submit"
+                  className="flex-1 py-1.5 bg-cyan-500 text-neutral-950 font-bold text-xs rounded hover:bg-cyan-400 cursor-pointer"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(false)}
+                  className="px-3 py-1.5 bg-neutral-800 text-neutral-300 text-xs rounded hover:bg-neutral-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* BUITEMS academic project note from PRD */}
+          <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 text-[11px] text-neutral-400">
+            <span className="font-semibold text-neutral-200 block mb-0.5">Project Credits:</span>
+            <span>Mesam Ali • BUITEMS 4th Semester • Information Technology</span>
+          </div>
+        </div>
+
+        {/* Orders List */}
+        <div className="md:col-span-8 space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-neutral-800">
+            <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+              <Package className="w-4 h-4 text-cyan-400" />
+              <span>Purchase History ({myOrders.length})</span>
+            </h3>
+            <span className="text-xs text-neutral-400">Latest orders first</span>
+          </div>
+
+          {myOrders.length === 0 ? (
+            <div className="p-8 text-center bg-neutral-900/60 rounded-xl border border-neutral-800">
+              <p className="text-xs text-neutral-400">No orders placed yet.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {myOrders.map(order => (
+                <div 
+                  key={order.id}
+                  className="p-4 sm:p-5 bg-neutral-900 border border-neutral-800 hover:border-neutral-700 rounded-xl transition-all space-y-3"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-neutral-800/80">
+                    <div className="flex items-center gap-2.5">
+                      <span className="font-mono font-bold text-sm text-white">{order.id}</span>
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                        order.status === 'Delivered'
+                          ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                          : order.status === 'Cancelled'
+                          ? 'bg-rose-950 text-rose-300 border border-rose-800'
+                          : 'bg-cyan-950 text-cyan-300 border border-cyan-800'
+                      }`}>
+                        {order.status}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3 text-xs">
+                      <span className="text-neutral-400">
+                        {new Date(order.createdAt).toLocaleDateString()}
+                      </span>
+                      <span className="font-mono font-bold text-cyan-400 tabular-nums">
+                        ${order.totalAmount.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Thumbnail previews */}
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-2 overflow-x-auto py-1">
+                      {order.items.map((item, i) => (
+                        <div key={i} className="flex items-center gap-2 text-xs text-neutral-300 bg-neutral-950 px-2 py-1 rounded border border-neutral-800">
+                          <img
+                            src={item.productImage}
+                            alt={item.productName}
+                            className="w-6 h-6 rounded object-cover"
+                            referrerPolicy="no-referrer"
+                          />
+                          <span className="max-w-[150px] truncate">{item.productName}</span>
+                          <span className="text-neutral-500 font-mono">x{item.quantity}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <button
+                      onClick={() => handleTrackOrder(order.id)}
+                      className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                    >
+                      <span>Track Shipment</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+      </div>
+    </div>
+  );
+};

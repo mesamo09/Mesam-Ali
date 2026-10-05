@@ -1,0 +1,327 @@
+import React, { useState } from 'react';
+import { useStore } from '../context/StoreContext';
+import { OrderStatus } from '../types';
+import { 
+  Search, 
+  Package, 
+  CheckCircle2, 
+  Clock, 
+  Truck, 
+  Home, 
+  AlertCircle, 
+  MapPin, 
+  Calendar,
+  ExternalLink,
+  ShieldCheck
+} from 'lucide-react';
+
+const STATUS_STEPS: OrderStatus[] = ['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered'];
+
+export const OrderTrackingView: React.FC = () => {
+  const { orders, activeTrackingOrderId, setActiveTrackingOrderId, setIsAdminMode, setActiveTab } = useStore();
+  const [searchInput, setSearchInput] = useState(activeTrackingOrderId || '');
+
+  // Find active order or fallback to first order
+  const currentOrder = orders.find(o => o.id.toLowerCase() === (activeTrackingOrderId || '').toLowerCase()) 
+    || orders[0];
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (searchInput.trim()) {
+      setActiveTrackingOrderId(searchInput.trim().toUpperCase());
+    }
+  };
+
+  const getStepIndex = (status: OrderStatus) => {
+    if (status === 'Cancelled') return -1;
+    return STATUS_STEPS.indexOf(status);
+  };
+
+  const currentStepIdx = currentOrder ? getStepIndex(currentOrder.status) : 0;
+
+  return (
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      {/* Title Header */}
+      <div className="text-center max-w-xl mx-auto mb-8">
+        <div className="text-xs font-mono text-cyan-400 uppercase tracking-wider mb-1">
+          MESAM ENTERPRISES LOGISTICS
+        </div>
+        <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
+          Real-Time Order Tracking
+        </h2>
+        <p className="text-xs sm:text-sm text-neutral-400 mt-1">
+          Monitor your car accessories package from our fulfillment hub directly to your garage door.
+        </p>
+      </div>
+
+      {/* Order Search Input */}
+      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 mb-8 shadow-lg">
+        <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-neutral-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Enter Order ID (e.g. ME-8492, ME-7815, ME-9204)"
+              className="w-full bg-neutral-950 border border-neutral-700 rounded-lg pl-10 pr-3 py-2.5 text-xs sm:text-sm text-white uppercase placeholder-neutral-500 focus:outline-none focus:border-cyan-500 font-mono"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-6 py-2.5 bg-cyan-500 hover:bg-cyan-400 text-neutral-950 font-bold text-xs sm:text-sm rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+          >
+            Track Shipment
+          </button>
+        </form>
+
+        {/* Quick Recent Order Chips */}
+        <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-neutral-800/80 text-xs">
+          <span className="text-neutral-500 text-[11px]">Quick Track:</span>
+          {orders.slice(0, 4).map(o => (
+            <button
+              key={o.id}
+              onClick={() => {
+                setSearchInput(o.id);
+                setActiveTrackingOrderId(o.id);
+              }}
+              className={`px-2.5 py-1 rounded text-[11px] font-mono transition-colors cursor-pointer ${
+                currentOrder?.id === o.id
+                  ? 'bg-cyan-500 text-neutral-950 font-bold'
+                  : 'bg-neutral-950 text-neutral-400 hover:text-white border border-neutral-800'
+              }`}
+            >
+              {o.id} ({o.status})
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {currentOrder ? (
+        <div className="space-y-6">
+          {/* Main Status Visualizer Card */}
+          <div className="bg-neutral-900/90 border border-neutral-800 rounded-2xl p-6 shadow-xl">
+            {/* Order Meta Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-6 border-b border-neutral-800">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-lg font-bold text-white font-mono">{currentOrder.id}</h3>
+                  <span className={`px-2.5 py-0.5 rounded text-[11px] font-semibold ${
+                    currentOrder.status === 'Delivered'
+                      ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                      : currentOrder.status === 'Cancelled'
+                      ? 'bg-rose-950 text-rose-300 border border-rose-800'
+                      : 'bg-cyan-950 text-cyan-300 border border-cyan-800'
+                  }`}>
+                    {currentOrder.status.toUpperCase()}
+                  </span>
+                </div>
+                <p className="text-xs text-neutral-400 mt-1">
+                  Placed on {new Date(currentOrder.createdAt).toLocaleDateString(undefined, { dateStyle: 'long' })}
+                </p>
+              </div>
+
+              <div className="text-left sm:text-right font-mono">
+                <span className="text-xs text-neutral-400 block">Courier Tracking Code:</span>
+                <span className="text-xs text-cyan-400 font-semibold">{currentOrder.trackingNumber || 'Pending Assignment'}</span>
+              </div>
+            </div>
+
+            {/* 5-Step Visual Progress Bar */}
+            {currentOrder.status === 'Cancelled' ? (
+              <div className="py-8 text-center text-rose-400 flex flex-col items-center gap-2">
+                <AlertCircle className="w-8 h-8" />
+                <span className="text-sm font-semibold">This order has been cancelled.</span>
+              </div>
+            ) : (
+              <div className="py-8">
+                <div className="relative">
+                  {/* Progress Line */}
+                  <div className="absolute top-5 left-0 right-0 h-1 bg-neutral-800 -z-0" />
+                  <div 
+                    className="absolute top-5 left-0 h-1 bg-cyan-500 transition-all duration-500 -z-0"
+                    style={{ 
+                      width: `${(currentStepIdx / (STATUS_STEPS.length - 1)) * 100}%` 
+                    }}
+                  />
+
+                  {/* Step Nodes */}
+                  <div className="relative z-10 flex justify-between items-start">
+                    {STATUS_STEPS.map((step, idx) => {
+                      const isCompleted = idx <= currentStepIdx;
+                      const isCurrent = idx === currentStepIdx;
+
+                      return (
+                        <div key={step} className="flex flex-col items-center">
+                          <div 
+                            className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
+                              isCompleted
+                                ? isCurrent
+                                  ? 'bg-cyan-500 text-neutral-950 ring-4 ring-cyan-500/20 shadow-lg shadow-cyan-500/30'
+                                  : 'bg-cyan-600 text-neutral-950'
+                                : 'bg-neutral-800 text-neutral-500 border border-neutral-700'
+                            }`}
+                          >
+                            {step === 'Pending' && <Clock className="w-4 h-4" />}
+                            {step === 'Confirmed' && <ShieldCheck className="w-4 h-4" />}
+                            {step === 'Processing' && <Package className="w-4 h-4" />}
+                            {step === 'Shipped' && <Truck className="w-4 h-4" />}
+                            {step === 'Delivered' && <Home className="w-4 h-4" />}
+                          </div>
+
+                          <span className={`text-[11px] font-medium mt-2 text-center ${
+                            isCurrent 
+                              ? 'text-cyan-400 font-bold' 
+                              : isCompleted 
+                              ? 'text-white' 
+                              : 'text-neutral-500'
+                          }`}>
+                            {step}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Estimated Delivery Banner */}
+            <div className="mt-4 p-3.5 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2 text-neutral-300">
+                <Calendar className="w-4 h-4 text-cyan-400" />
+                <span>
+                  Estimated Delivery: <strong className="text-white font-mono">{currentOrder.estimatedDelivery || 'In 3-5 business days'}</strong>
+                </span>
+              </div>
+              <span className="text-neutral-500 text-[11px]">Standard Express Service</span>
+            </div>
+          </div>
+
+          {/* Details Grid: Order Items & Delivery Destination */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+            
+            {/* Items List */}
+            <div className="md:col-span-7 bg-neutral-900/90 border border-neutral-800 rounded-xl p-5 space-y-4">
+              <h4 className="text-xs font-mono font-semibold text-neutral-300 uppercase tracking-wider">
+                Order Items ({currentOrder.items.reduce((s, i) => s + i.quantity, 0)})
+              </h4>
+
+              <div className="divide-y divide-neutral-800 space-y-3">
+                {currentOrder.items.map((item, idx) => (
+                  <div key={idx} className="pt-3 first:pt-0 flex items-center gap-3">
+                    <img
+                      src={item.productImage}
+                      alt={item.productName}
+                      className="w-14 h-14 rounded-lg object-cover bg-neutral-950 border border-neutral-800 shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-semibold text-white truncate">
+                        {item.productName}
+                      </p>
+                      <p className="text-[11px] text-neutral-400 font-mono">
+                        Qty: {item.quantity} · ${item.price.toFixed(2)} each
+                      </p>
+                    </div>
+                    <span className="text-xs font-bold font-mono text-cyan-400 tabular-nums">
+                      ${(item.price * item.quantity).toFixed(2)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Price summary */}
+              <div className="pt-3 border-t border-neutral-800 space-y-1 text-xs">
+                <div className="flex justify-between text-neutral-400">
+                  <span>Payment Method</span>
+                  <span className="text-neutral-200">{currentOrder.paymentMethod}</span>
+                </div>
+                <div className="flex justify-between text-neutral-400">
+                  <span>Payment Status</span>
+                  <span className="text-emerald-400 font-medium">{currentOrder.paymentStatus}</span>
+                </div>
+                <div className="flex justify-between text-sm font-bold text-white pt-2 border-t border-neutral-800">
+                  <span>Total Amount</span>
+                  <span className="font-mono text-cyan-400 tabular-nums">${currentOrder.totalAmount.toFixed(2)}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Delivery Destination & Timeline */}
+            <div className="md:col-span-5 space-y-6">
+              {/* Shipping Address */}
+              <div className="bg-neutral-900/90 border border-neutral-800 rounded-xl p-5 space-y-2">
+                <h4 className="text-xs font-mono font-semibold text-neutral-300 uppercase tracking-wider flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Delivery Address</span>
+                </h4>
+                <div className="text-xs text-neutral-300 space-y-0.5">
+                  <p className="font-semibold text-white">{currentOrder.shippingAddress.fullName}</p>
+                  <p>{currentOrder.shippingAddress.address}</p>
+                  <p>{currentOrder.shippingAddress.city}, {currentOrder.shippingAddress.postalCode}</p>
+                  <p className="text-neutral-400 font-mono pt-1">Phone: {currentOrder.shippingAddress.phone}</p>
+                </div>
+              </div>
+
+              {/* Status Timeline History */}
+              <div className="bg-neutral-900/90 border border-neutral-800 rounded-xl p-5 space-y-3">
+                <h4 className="text-xs font-mono font-semibold text-neutral-300 uppercase tracking-wider">
+                  Event Timeline
+                </h4>
+                <div className="space-y-3">
+                  {currentOrder.statusHistory.map((history, idx) => (
+                    <div key={idx} className="flex gap-2.5 text-xs">
+                      <div className="w-2 h-2 rounded-full bg-cyan-400 mt-1 shrink-0" />
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-white">{history.status}</span>
+                          <span className="text-[10px] text-neutral-500 font-mono">{history.timestamp}</span>
+                        </div>
+                        <p className="text-[11px] text-neutral-400 mt-0.5">{history.note}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Admin update helper banner */}
+              <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 text-xs flex items-center justify-between">
+                <span className="text-neutral-400">Want to simulate dispatching?</span>
+                <button
+                  onClick={() => {
+                    setIsAdminMode(true);
+                    setActiveTab('admin');
+                  }}
+                  className="text-amber-400 hover:text-amber-300 font-medium flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Admin Controls</span>
+                  <ExternalLink className="w-3 h-3" />
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      ) : (
+        <div className="p-12 text-center rounded-2xl bg-neutral-900 border border-neutral-800">
+          <AlertCircle className="w-10 h-10 text-neutral-500 mx-auto mb-3" />
+          <h3 className="text-base font-semibold text-white mb-1">
+            Order not found
+          </h3>
+          <p className="text-xs text-neutral-400 max-w-sm mx-auto mb-4">
+            Could not find an order matching "{searchInput}". Please double check your order reference.
+          </p>
+          <button
+            onClick={() => {
+              if (orders[0]) setActiveTrackingOrderId(orders[0].id);
+            }}
+            className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-white font-medium text-xs rounded-lg transition-colors cursor-pointer"
+          >
+            Load Recent Order
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};

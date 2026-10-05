@@ -1,0 +1,6 @@
+{
+  "name": "Mesam Enterprises - Car Accessories Store",
+  "description": "Premier e-commerce platform for high-performance automotive accessories, interior styling, car care, and electronics by Mesam Enterprises.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

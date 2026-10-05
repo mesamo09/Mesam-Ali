@@ -1,0 +1,866 @@
+import React, { useState } from 'react';
+import { useStore } from '../context/StoreContext';
+import { Product, OrderStatus, CategoryId } from '../types';
+import { 
+  ShieldCheck, 
+  Package, 
+  ShoppingBag, 
+  DollarSign, 
+  AlertTriangle, 
+  Plus, 
+  Trash2, 
+  Edit3, 
+  Search, 
+  Check, 
+  X, 
+  RefreshCw,
+  Users,
+  Layers,
+  ArrowUpDown,
+  TrendingUp
+} from 'lucide-react';
+
+export const AdminDashboard: React.FC = () => {
+  const { 
+    products, 
+    categories, 
+    orders, 
+    currentUser,
+    addProduct, 
+    editProduct, 
+    deleteProduct, 
+    updateInventoryStock, 
+    updateOrderStatus,
+    addCategory,
+    resetAllDemoData,
+    setIsAdminMode,
+    setActiveTab
+  } = useStore();
+
+  const [adminTab, setAdminTab] = useState<'overview' | 'orders' | 'products' | 'inventory' | 'categories' | 'customers'>('overview');
+  const [productSearch, setProductSearch] = useState('');
+  const [orderFilter, setOrderFilter] = useState<string>('all');
+
+  // Modal states for Product Add/Edit
+  const [isProductModalOpen, setIsProductModalOpen] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [productForm, setProductForm] = useState({
+    name: '',
+    category: 'interior' as CategoryId,
+    price: 49.99,
+    originalPrice: 65.00,
+    stock: 20,
+    image: '/src/assets/images/hero_automotive_cockpit_1791178237748.jpg',
+    description: '',
+    features: ['Universal ergonomic fit', 'Durable automotive-grade materials', 'Easy 5-minute toolless installation'],
+    compatibleVehicles: ['Universal', 'Toyota Corolla', 'Honda Civic']
+  });
+
+  // Category Add State
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatDesc, setNewCatDesc] = useState('');
+
+  // Metrics calculation
+  const totalRevenue = orders.reduce((sum, o) => sum + (o.status !== 'Cancelled' ? o.totalAmount : 0), 0);
+  const activeOrdersCount = orders.filter(o => o.status === 'Pending' || o.status === 'Confirmed' || o.status === 'Processing' || o.status === 'Shipped').length;
+  const lowStockCount = products.filter(p => p.stock <= 5).length;
+  const outOfStockCount = products.filter(p => p.stock === 0).length;
+
+  const handleOpenAddProduct = () => {
+    setEditingProductId(null);
+    setProductForm({
+      name: '',
+      category: 'interior',
+      price: 49.99,
+      originalPrice: 65.00,
+      stock: 15,
+      image: '/src/assets/images/hero_automotive_cockpit_1791178237748.jpg',
+      description: 'Engineered for exceptional automotive endurance, seamless vehicle fitment, and elevated interior aesthetics.',
+      features: ['Universal modular installation', 'High-heat resistant composite', 'Precision CAD engineered'],
+      compatibleVehicles: ['Universal', 'All Vehicles']
+    });
+    setIsProductModalOpen(true);
+  };
+
+  const handleOpenEditProduct = (prod: Product) => {
+    setEditingProductId(prod.id);
+    setProductForm({
+      name: prod.name,
+      category: prod.category,
+      price: prod.price,
+      originalPrice: prod.originalPrice || prod.price,
+      stock: prod.stock,
+      image: prod.image,
+      description: prod.description,
+      features: prod.features,
+      compatibleVehicles: prod.compatibleVehicles || ['Universal']
+    });
+    setIsProductModalOpen(true);
+  };
+
+  const handleSaveProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!productForm.name.trim()) return;
+
+    if (editingProductId) {
+      editProduct(editingProductId, {
+        name: productForm.name,
+        category: productForm.category,
+        price: Number(productForm.price),
+        originalPrice: Number(productForm.originalPrice),
+        stock: Number(productForm.stock),
+        image: productForm.image,
+        description: productForm.description,
+        features: productForm.features,
+        compatibleVehicles: productForm.compatibleVehicles
+      });
+    } else {
+      addProduct({
+        name: productForm.name,
+        category: productForm.category,
+        price: Number(productForm.price),
+        originalPrice: Number(productForm.originalPrice),
+        stock: Number(productForm.stock),
+        image: productForm.image,
+        rating: 5.0,
+        reviewCount: 1,
+        description: productForm.description,
+        features: productForm.features,
+        specifications: {
+          'Origin': 'Mesam Enterprises Engineering',
+          'Condition': 'Brand New Factory Sealed',
+          'Warranty': '1 Year Standard Warranty'
+        },
+        compatibleVehicles: productForm.compatibleVehicles,
+        isFeatured: false
+      });
+    }
+    setIsProductModalOpen(false);
+  };
+
+  const handleAddCategorySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newCatName.trim()) {
+      addCategory(newCatName.trim(), newCatDesc.trim() || 'Automotive accessories and parts');
+      setNewCatName('');
+      setNewCatDesc('');
+    }
+  };
+
+  // Filtered lists
+  const filteredProducts = products.filter(p => 
+    p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
+    p.category.toLowerCase().includes(productSearch.toLowerCase())
+  );
+
+  const filteredOrders = orders.filter(o => {
+    if (orderFilter === 'all') return true;
+    return o.status.toLowerCase() === orderFilter.toLowerCase();
+  });
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      
+      {/* Admin Top Header Banner */}
+      <div className="bg-amber-950/20 border border-amber-500/30 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center">
+            <ShieldCheck className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-bold text-white font-display">Store Administrator Control Panel</h2>
+              <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-mono uppercase">
+                PRD Section 7.2
+              </span>
+            </div>
+            <p className="text-xs text-neutral-400">
+              Manage automotive products, stock levels, order status dispatches, and sales reports.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              if (confirm('Reset demo inventory, orders, and customer accounts to default?')) {
+                resetAllDemoData();
+              }
+            }}
+            className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-white rounded-lg text-xs border border-neutral-700 flex items-center gap-1.5 transition-colors cursor-pointer"
+            title="Reset store data to default state"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Reset Demo Data</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setIsAdminMode(false);
+              setActiveTab('store');
+            }}
+            className="px-4 py-1.5 bg-cyan-500 hover:bg-cyan-400 text-neutral-950 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+          >
+            View Customer Store
+          </button>
+        </div>
+      </div>
+
+      {/* Tab Navigation */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-neutral-800 text-xs">
+        {[
+          { id: 'overview', label: 'Overview & Reports', icon: TrendingUp },
+          { id: 'orders', label: `Orders (${orders.length})`, icon: ShoppingBag },
+          { id: 'products', label: `Products (${products.length})`, icon: Package },
+          { id: 'inventory', label: 'Inventory & Pricing', icon: ArrowUpDown },
+          { id: 'categories', label: `Categories (${categories.length})`, icon: Layers },
+          { id: 'customers', label: 'Customers', icon: Users },
+        ].map(tab => {
+          const Icon = tab.icon;
+          const isActive = adminTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setAdminTab(tab.id as any)}
+              className={`px-3.5 py-2 rounded-lg font-medium flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+                isActive
+                  ? 'bg-neutral-800 text-white border border-neutral-700 shadow-sm'
+                  : 'text-neutral-400 hover:text-white hover:bg-neutral-900'
+              }`}
+            >
+              <Icon className={`w-4 h-4 ${isActive ? 'text-amber-400' : 'text-neutral-500'}`} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: OVERVIEW & REPORTS */}
+      {adminTab === 'overview' && (
+        <div className="space-y-6">
+          {/* Key Stat Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
+              <div className="flex items-center justify-between text-neutral-400 mb-2">
+                <span className="text-xs font-mono">GROSS REVENUE</span>
+                <DollarSign className="w-4 h-4 text-emerald-400" />
+              </div>
+              <div className="text-2xl font-bold text-white font-mono tabular-nums">
+                ${totalRevenue.toFixed(2)}
+              </div>
+              <span className="text-[11px] text-neutral-500 mt-1 block">From non-cancelled orders</span>
+            </div>
+
+            <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
+              <div className="flex items-center justify-between text-neutral-400 mb-2">
+                <span className="text-xs font-mono">ACTIVE SHIPMENTS</span>
+                <ShoppingBag className="w-4 h-4 text-cyan-400" />
+              </div>
+              <div className="text-2xl font-bold text-white font-mono tabular-nums">
+                {activeOrdersCount}
+              </div>
+              <span className="text-[11px] text-neutral-500 mt-1 block">In processing or in transit</span>
+            </div>
+
+            <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
+              <div className="flex items-center justify-between text-neutral-400 mb-2">
+                <span className="text-xs font-mono">TOTAL CATALOG ITEMS</span>
+                <Package className="w-4 h-4 text-amber-400" />
+              </div>
+              <div className="text-2xl font-bold text-white font-mono tabular-nums">
+                {products.length}
+              </div>
+              <span className="text-[11px] text-neutral-500 mt-1 block">Across {categories.length} car categories</span>
+            </div>
+
+            <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
+              <div className="flex items-center justify-between text-neutral-400 mb-2">
+                <span className="text-xs font-mono">STOCK ALERT ITEMS</span>
+                <AlertTriangle className={`w-4 h-4 ${lowStockCount > 0 ? 'text-rose-400' : 'text-neutral-500'}`} />
+              </div>
+              <div className={`text-2xl font-bold font-mono tabular-nums ${lowStockCount > 0 ? 'text-rose-400' : 'text-white'}`}>
+                {lowStockCount}
+              </div>
+              <span className="text-[11px] text-neutral-500 mt-1 block">{outOfStockCount} zero-stock items</span>
+            </div>
+          </div>
+
+          {/* Quick Actions & Recent Orders Preview */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Category Distribution */}
+            <div className="lg:col-span-6 bg-neutral-900 border border-neutral-800 rounded-2xl p-5 space-y-4">
+              <h3 className="text-xs font-mono font-semibold text-neutral-300 uppercase tracking-wider">
+                Category Inventory Distribution
+              </h3>
+              <div className="space-y-2.5">
+                {categories.map(c => {
+                  const count = products.filter(p => p.category === c.id).length;
+                  const percent = Math.round((count / (products.length || 1)) * 100);
+                  return (
+                    <div key={c.id} className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-neutral-300">{c.name}</span>
+                        <span className="font-mono text-neutral-400 tabular-nums">{count} items ({percent}%)</span>
+                      </div>
+                      <div className="w-full bg-neutral-950 h-2 rounded-full overflow-hidden border border-neutral-800">
+                        <div 
+                          className="bg-cyan-500 h-full rounded-full transition-all"
+                          style={{ width: `${percent}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Quick Dispatch Table */}
+            <div className="lg:col-span-6 bg-neutral-900 border border-neutral-800 rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-mono font-semibold text-neutral-300 uppercase tracking-wider">
+                  Recent Orders Needing Dispatch
+                </h3>
+                <button
+                  onClick={() => setAdminTab('orders')}
+                  className="text-xs text-cyan-400 hover:underline"
+                >
+                  View All Orders
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {orders.slice(0, 4).map(ord => (
+                  <div key={ord.id} className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between gap-3 text-xs">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-white">{ord.id}</span>
+                        <span className="text-neutral-400">{ord.shippingAddress.fullName}</span>
+                      </div>
+                      <span className="text-[11px] text-neutral-500 font-mono">
+                        ${ord.totalAmount.toFixed(2)} · {ord.paymentMethod}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={ord.status}
+                        onChange={(e) => updateOrderStatus(ord.id, e.target.value as OrderStatus)}
+                        className="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-amber-400"
+                      >
+                        <option value="Pending">Pending</option>
+                        <option value="Confirmed">Confirmed</option>
+                        <option value="Processing">Processing</option>
+                        <option value="Shipped">Shipped</option>
+                        <option value="Delivered">Delivered</option>
+                        <option value="Cancelled">Cancelled</option>
+                      </select>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: ORDERS MANAGEMENT */}
+      {adminTab === 'orders' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-white">Order Management (PRD Section 14)</h3>
+              <p className="text-xs text-neutral-400">Update order status. Changes reflect instantaneously in the customer tracking portal.</p>
+            </div>
+
+            {/* Filter buttons */}
+            <div className="flex items-center gap-1.5 overflow-x-auto text-xs">
+              {['all', 'Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'].map(st => (
+                <button
+                  key={st}
+                  onClick={() => setOrderFilter(st)}
+                  className={`px-3 py-1 rounded-md capitalize transition-colors cursor-pointer ${
+                    orderFilter === st
+                      ? 'bg-amber-500 text-neutral-950 font-bold'
+                      : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden shadow-xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-neutral-950 text-neutral-400 font-mono uppercase border-b border-neutral-800">
+                  <tr>
+                    <th className="p-3.5">Order ID</th>
+                    <th className="p-3.5">Customer & City</th>
+                    <th className="p-3.5">Items</th>
+                    <th className="p-3.5">Amount</th>
+                    <th className="p-3.5">Payment</th>
+                    <th className="p-3.5">Status Update</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-800/80">
+                  {filteredOrders.map(order => (
+                    <tr key={order.id} className="hover:bg-neutral-850/50 transition-colors">
+                      <td className="p-3.5 font-mono font-bold text-white whitespace-nowrap">
+                        {order.id}
+                        <span className="block text-[10px] text-neutral-500 font-normal">
+                          {new Date(order.createdAt).toLocaleDateString()}
+                        </span>
+                      </td>
+                      <td className="p-3.5">
+                        <span className="font-semibold text-white block">{order.shippingAddress.fullName}</span>
+                        <span className="text-[11px] text-neutral-400">{order.shippingAddress.city} · {order.shippingAddress.phone}</span>
+                      </td>
+                      <td className="p-3.5">
+                        <span className="text-neutral-300 block">{order.items.length} unique part(s)</span>
+                        <span className="text-[11px] text-neutral-500">
+                          {order.items.map(i => i.productName).join(', ').slice(0, 35)}...
+                        </span>
+                      </td>
+                      <td className="p-3.5 font-mono font-bold text-white tabular-nums">
+                        ${order.totalAmount.toFixed(2)}
+                      </td>
+                      <td className="p-3.5">
+                        <span className="block text-neutral-300">{order.paymentMethod}</span>
+                        <span className={`text-[10px] font-semibold ${order.paymentStatus === 'Paid' ? 'text-emerald-400' : 'text-amber-400'}`}>
+                          ● {order.paymentStatus}
+                        </span>
+                      </td>
+                      <td className="p-3.5 whitespace-nowrap">
+                        <select
+                          value={order.status}
+                          onChange={(e) => updateOrderStatus(order.id, e.target.value as OrderStatus)}
+                          className="bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-medium focus:outline-none focus:border-amber-400 cursor-pointer"
+                        >
+                          <option value="Pending">Pending</option>
+                          <option value="Confirmed">Confirmed</option>
+                          <option value="Processing">Processing</option>
+                          <option value="Shipped">Shipped</option>
+                          <option value="Delivered">Delivered</option>
+                          <option value="Cancelled">Cancelled</option>
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: PRODUCTS MANAGEMENT */}
+      {adminTab === 'products' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-white">Product Catalog Management</h3>
+              <p className="text-xs text-neutral-400">Add, edit, or remove car accessories (PRD Section 7.2).</p>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Filter products..."
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  className="bg-neutral-900 border border-neutral-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <button
+                onClick={handleOpenAddProduct}
+                className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold text-xs rounded-lg flex items-center gap-1.5 cursor-pointer shadow-md"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Product</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden shadow-xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-neutral-950 text-neutral-400 font-mono uppercase border-b border-neutral-800">
+                  <tr>
+                    <th className="p-3.5">Product</th>
+                    <th className="p-3.5">Category</th>
+                    <th className="p-3.5">Price</th>
+                    <th className="p-3.5">Available Stock</th>
+                    <th className="p-3.5">Rating</th>
+                    <th className="p-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-800/80">
+                  {filteredProducts.map(p => (
+                    <tr key={p.id} className="hover:bg-neutral-850/50 transition-colors">
+                      <td className="p-3.5 flex items-center gap-3">
+                        <img
+                          src={p.image}
+                          alt={p.name}
+                          className="w-10 h-10 rounded-lg object-cover bg-neutral-950 border border-neutral-800 shrink-0"
+                          referrerPolicy="no-referrer"
+                        />
+                        <div className="min-w-0">
+                          <span className="font-semibold text-white block truncate max-w-xs">{p.name}</span>
+                          <span className="text-[10px] font-mono text-neutral-500">{p.id}</span>
+                        </div>
+                      </td>
+                      <td className="p-3.5 text-neutral-300 font-mono uppercase text-[11px]">
+                        {p.category}
+                      </td>
+                      <td className="p-3.5 font-mono font-bold text-white tabular-nums">
+                        ${p.price.toFixed(2)}
+                      </td>
+                      <td className="p-3.5 font-mono tabular-nums">
+                        {p.stock <= 0 ? (
+                          <span className="text-rose-400 font-bold">0 (Sold Out)</span>
+                        ) : p.stock <= 5 ? (
+                          <span className="text-amber-400 font-bold">{p.stock} (Low)</span>
+                        ) : (
+                          <span className="text-emerald-400">{p.stock} units</span>
+                        )}
+                      </td>
+                      <td className="p-3.5 font-mono text-neutral-300">
+                        ★ {p.rating} ({p.reviewCount})
+                      </td>
+                      <td className="p-3.5 text-right whitespace-nowrap">
+                        <button
+                          onClick={() => handleOpenEditProduct(p)}
+                          className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded transition-colors mr-1 cursor-pointer"
+                          title="Edit product"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (confirm(`Delete "${p.name}"?`)) {
+                              deleteProduct(p.id);
+                            }
+                          }}
+                          className="p-1.5 text-neutral-400 hover:text-rose-400 hover:bg-neutral-800 rounded transition-colors cursor-pointer"
+                          title="Delete product"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: INVENTORY & PRICING MATRIX */}
+      {adminTab === 'inventory' && (
+        <div className="space-y-4">
+          <div>
+            <h3 className="text-base font-bold text-white">Rapid Inventory & Price Control</h3>
+            <p className="text-xs text-neutral-400">
+              Immediately update quantities and retail prices. When stock reaches 0, system automatically locks customer purchases (FR-12).
+            </p>
+          </div>
+
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden shadow-xl p-4">
+            <div className="space-y-3">
+              {products.map(p => (
+                <div key={p.id} className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={p.image}
+                      alt={p.name}
+                      className="w-12 h-12 rounded-lg object-cover bg-neutral-900 border border-neutral-800 shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div>
+                      <h4 className="font-semibold text-white">{p.name}</h4>
+                      <span className="text-[11px] text-neutral-400 font-mono uppercase">{p.category}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4">
+                    {/* Price adjustment */}
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-neutral-400">Price ($):</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={p.price}
+                        onChange={(e) => updateInventoryStock(p.id, p.stock, Number(e.target.value))}
+                        className="w-20 bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-xs text-white font-mono text-right"
+                      />
+                    </div>
+
+                    {/* Stock Stepper */}
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-neutral-400">Stock:</span>
+                      <button
+                        onClick={() => updateInventoryStock(p.id, Math.max(0, p.stock - 1))}
+                        className="w-7 h-7 bg-neutral-900 border border-neutral-700 rounded text-neutral-300 hover:text-white flex items-center justify-center cursor-pointer"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="number"
+                        value={p.stock}
+                        onChange={(e) => updateInventoryStock(p.id, Number(e.target.value))}
+                        className="w-16 bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-xs text-white font-mono text-center"
+                      />
+                      <button
+                        onClick={() => updateInventoryStock(p.id, p.stock + 1)}
+                        className="w-7 h-7 bg-neutral-900 border border-neutral-700 rounded text-neutral-300 hover:text-white flex items-center justify-center cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: CATEGORIES */}
+      {adminTab === 'categories' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+            
+            {/* Category List */}
+            <div className="md:col-span-8 bg-neutral-900 border border-neutral-800 rounded-2xl p-5 space-y-4">
+              <h3 className="text-base font-bold text-white">Car Accessory Categories (PRD Section 6)</h3>
+              
+              <div className="space-y-3">
+                {categories.map(cat => {
+                  const itemCount = products.filter(p => p.category === cat.id).length;
+                  return (
+                    <div key={cat.id} className="p-3.5 bg-neutral-950 rounded-xl border border-neutral-800 flex items-center justify-between text-xs">
+                      <div>
+                        <h4 className="font-semibold text-white text-sm">{cat.name}</h4>
+                        <p className="text-neutral-400 mt-0.5">{cat.description}</p>
+                      </div>
+                      <span className="px-3 py-1 bg-neutral-900 text-cyan-400 border border-neutral-800 rounded-md font-mono tabular-nums">
+                        {itemCount} products
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Add Category Form */}
+            <div className="md:col-span-4 bg-neutral-900 border border-neutral-800 rounded-2xl p-5 space-y-4 h-fit">
+              <h3 className="text-sm font-bold text-white">Create New Category</h3>
+              <form onSubmit={handleAddCategorySubmit} className="space-y-3 text-xs">
+                <div>
+                  <label className="block text-neutral-400 mb-1">Category Name</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Performance Exhausts"
+                    value={newCatName}
+                    onChange={(e) => setNewCatName(e.target.value)}
+                    className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-neutral-400 mb-1">Description</label>
+                  <textarea
+                    rows={3}
+                    placeholder="Category overview..."
+                    value={newCatDesc}
+                    onChange={(e) => setNewCatDesc(e.target.value)}
+                    className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-2 text-white"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full py-2 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold rounded-lg cursor-pointer transition-colors"
+                >
+                  Add Category
+                </button>
+              </form>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* TAB 6: CUSTOMERS */}
+      {adminTab === 'customers' && (
+        <div className="space-y-4">
+          <div>
+            <h3 className="text-base font-bold text-white">Registered Customers (PRD Section 7.2)</h3>
+            <p className="text-xs text-neutral-400">View customer profile contacts, shipping destinations, and lifetime orders.</p>
+          </div>
+
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden p-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="p-4 bg-neutral-950 rounded-xl border border-neutral-800 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-white text-sm">{currentUser.name} (Primary Demo User)</span>
+                  <span className="text-cyan-400 font-mono text-[11px]">Active</span>
+                </div>
+                <p className="text-neutral-400">Email: {currentUser.email}</p>
+                <p className="text-neutral-400">Phone: {currentUser.phone}</p>
+                <p className="text-neutral-400">Address: {currentUser.address}, {currentUser.city}</p>
+                <div className="pt-2 border-t border-neutral-850 flex justify-between text-neutral-300 font-mono">
+                  <span>Total Orders Placed:</span>
+                  <span className="text-white font-bold">{orders.length}</span>
+                </div>
+              </div>
+
+              <div className="p-4 bg-neutral-950 rounded-xl border border-neutral-800 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-white text-sm">Ahmed Raza</span>
+                  <span className="text-neutral-400 font-mono text-[11px]">Verified Buyer</span>
+                </div>
+                <p className="text-neutral-400">Email: ahmed.raza@example.com</p>
+                <p className="text-neutral-400">Phone: +92 321 9876543</p>
+                <p className="text-neutral-400">Address: Flat 4B, Executive Heights, Lahore</p>
+                <div className="pt-2 border-t border-neutral-850 flex justify-between text-neutral-300 font-mono">
+                  <span>Total Orders Placed:</span>
+                  <span className="text-white font-bold">1</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Product Add/Edit Modal */}
+      {isProductModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
+          <div className="relative w-full max-w-xl bg-neutral-900 border border-neutral-800 rounded-2xl p-6 shadow-2xl my-6">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-800 mb-4">
+              <h3 className="text-base font-bold text-white">
+                {editingProductId ? 'Edit Car Accessory' : 'Add New Car Accessory'}
+              </h3>
+              <button
+                onClick={() => setIsProductModalOpen(false)}
+                className="text-neutral-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProduct} className="space-y-4 text-xs">
+              <div>
+                <label className="block text-neutral-400 mb-1">Product Title</label>
+                <input
+                  type="text"
+                  required
+                  value={productForm.name}
+                  onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
+                  className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-2 text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-neutral-400 mb-1">Category</label>
+                  <select
+                    value={productForm.category}
+                    onChange={(e) => setProductForm({ ...productForm, category: e.target.value as CategoryId })}
+                    className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-2 text-white"
+                  >
+                    {categories.map(c => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-neutral-400 mb-1">Stock Quantity</label>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    value={productForm.stock}
+                    onChange={(e) => setProductForm({ ...productForm, stock: Number(e.target.value) })}
+                    className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-2 text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-neutral-400 mb-1">Retail Price ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    required
+                    value={productForm.price}
+                    onChange={(e) => setProductForm({ ...productForm, price: Number(e.target.value) })}
+                    className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-2 text-white font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-neutral-400 mb-1">Compare-At Price ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={productForm.originalPrice}
+                    onChange={(e) => setProductForm({ ...productForm, originalPrice: Number(e.target.value) })}
+                    className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-2 text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-neutral-400 mb-1">Image Asset</label>
+                <select
+                  value={productForm.image}
+                  onChange={(e) => setProductForm({ ...productForm, image: e.target.value })}
+                  className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-2 text-white"
+                >
+                  <option value="/src/assets/images/hero_automotive_cockpit_1791178237748.jpg">Cockpit Interior Asset</option>
+                  <option value="/src/assets/images/product_seat_covers_1791178256017.jpg">Nappa Seat Covers Asset</option>
+                  <option value="/src/assets/images/product_ceramic_kit_1791178271288.jpg">9H Ceramic Coating Asset</option>
+                  <option value="/src/assets/images/product_smart_dashcam_1791178283738.jpg">4K Dashcam & Electronics Asset</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-neutral-400 mb-1">Description</label>
+                <textarea
+                  rows={3}
+                  value={productForm.description}
+                  onChange={(e) => setProductForm({ ...productForm, description: e.target.value })}
+                  className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-2 text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-neutral-800">
+                <button
+                  type="button"
+                  onClick={() => setIsProductModalOpen(false)}
+                  className="px-4 py-2 bg-neutral-800 text-neutral-300 rounded-lg hover:bg-neutral-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold rounded-lg cursor-pointer"
+                >
+                  Save Car Accessory
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+};
