@@ -1,6 +1,6 @@
 import React from 'react';
 import { useStore } from '../context/StoreContext';
-import { ShoppingBag, ShieldCheck, Car, Search, User, Compass } from 'lucide-react';
+import { ShoppingBag, ShieldCheck, Car, Search, User, Compass, LogIn, LogOut, Database } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
   const { 
@@ -10,7 +10,11 @@ export const Navbar: React.FC = () => {
     setIsCartDrawerOpen, 
     isAdminMode, 
     setIsAdminMode,
-    orders
+    orders,
+    currentUser,
+    setIsAuthModalOpen,
+    signOut,
+    isSupabaseActive
   } = useStore();
 
   const pendingOrdersCount = orders.filter(o => o.status === 'Pending' || o.status === 'Processing').length;
@@ -83,8 +87,58 @@ export const Navbar: React.FC = () => {
           </button>
         </nav>
 
-        {/* Zone 3: 1-2 primary actions */}
-        <div className="flex items-center gap-3">
+        {/* Zone 3: Actions & Account */}
+        <div className="flex items-center gap-2.5">
+          {/* Supabase status badge */}
+          {isSupabaseActive && (
+            <div 
+              title="PostgreSQL Database Connected via Supabase" 
+              className="hidden lg:flex items-center gap-1.5 px-2 py-1 rounded bg-emerald-950/60 border border-emerald-800 text-[10px] font-mono text-emerald-400"
+            >
+              <Database className="w-3 h-3" />
+              <span>PostgreSQL RLS</span>
+            </div>
+          )}
+
+          {/* Customer Auth Button */}
+          {currentUser ? (
+            <div className="flex items-center gap-1 bg-neutral-900 border border-neutral-800 rounded-lg p-0.5">
+              <button
+                onClick={() => {
+                  setActiveTab('account');
+                  setIsAdminMode(false);
+                }}
+                className="px-2.5 py-1 text-xs text-neutral-200 hover:text-white flex items-center gap-1.5 cursor-pointer"
+                title={`Logged in as ${currentUser.email}`}
+              >
+                <div className="w-4 h-4 rounded-full bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 flex items-center justify-center text-[10px] font-bold">
+                  {currentUser.name.charAt(0).toUpperCase()}
+                </div>
+                <span className="max-w-[85px] sm:max-w-[120px] truncate font-medium text-xs">
+                  {currentUser.name.split(' ')[0]}
+                </span>
+                {currentUser.isAdmin && (
+                  <span className="text-[9px] bg-amber-500/20 text-amber-300 px-1 rounded font-mono">ADM</span>
+                )}
+              </button>
+              <button
+                onClick={() => signOut()}
+                className="p-1.5 text-neutral-500 hover:text-rose-400 rounded transition-colors cursor-pointer"
+                title="Sign Out"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setIsAuthModalOpen(true)}
+              className="px-2.5 py-1.5 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 hover:text-white rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <LogIn className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Sign In</span>
+            </button>
+          )}
+
           {/* Admin Switcher */}
           <button
             onClick={() => {
@@ -97,10 +151,11 @@ export const Navbar: React.FC = () => {
                 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30' 
                 : 'bg-neutral-900 text-neutral-300 border border-neutral-700 hover:text-white hover:border-neutral-600'
             }`}
-            title="Toggle between Customer Storefront and Store Administrator Portal (PRD Section 7.2)"
+            title="Toggle between Customer Storefront and Store Administrator Portal"
           >
             <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-            <span>{isAdminMode ? 'Exit Admin' : 'Admin Portal'}</span>
+            <span className="hidden sm:inline">{isAdminMode ? 'Exit Admin' : 'Admin Portal'}</span>
+            <span className="sm:hidden">{isAdminMode ? 'Exit' : 'Admin'}</span>
             {pendingOrdersCount > 0 && !isAdminMode && (
               <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse ml-0.5" />
             )}
@@ -109,7 +164,7 @@ export const Navbar: React.FC = () => {
           {/* Cart Trigger */}
           <button
             onClick={() => setIsCartDrawerOpen(true)}
-            className="relative px-3.5 py-1.5 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 hover:border-neutral-600 text-white rounded-md text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer"
+            className="relative px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 hover:border-neutral-600 text-white rounded-md text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer"
             aria-label="View shopping cart"
           >
             <ShoppingBag className="w-4 h-4 text-cyan-400" />

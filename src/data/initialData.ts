@@ -405,7 +405,7 @@ export const INITIAL_ORDERS: Order[] = [
     discountAmount: 0,
     status: 'Shipped',
     paymentMethod: 'Cash on Delivery (COD)',
-    paymentStatus: 'Pending',
+    paymentStatus: 'Pending Verification',
     shippingAddress: {
       fullName: 'Mesam Ali',
       email: 'mesamali159@gmail.com',
@@ -478,7 +478,7 @@ export const INITIAL_ORDERS: Order[] = [
     shippingFee: 0,
     discountAmount: 0,
     status: 'Processing',
-    paymentMethod: 'Direct Bank / Digital Transfer',
+    paymentMethod: 'Meezan Bank Transfer',
     paymentStatus: 'Paid',
     shippingAddress: {
       fullName: 'Ahmed Raza',

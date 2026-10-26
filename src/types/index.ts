@@ -28,7 +28,7 @@ export interface Product {
   description: string;
   features: string[];
   specifications: Record<string, string>;
-  compatibleVehicles?: string[]; // e.g. ["Universal", "Toyota Civic", etc.]
+  compatibleVehicles?: string[];
   isFeatured?: boolean;
 }
 
@@ -38,6 +38,8 @@ export interface CartItem {
 }
 
 export type OrderStatus = 'Pending' | 'Confirmed' | 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled';
+
+export type PaymentStatus = 'Pending Verification' | 'Paid' | 'Failed' | 'Refunded';
 
 export interface OrderItem {
   productId: string;
@@ -57,7 +59,26 @@ export interface ShippingAddress {
   notes?: string;
 }
 
-export type PaymentMethod = 'Cash on Delivery (COD)' | 'Debit / Credit Card' | 'Direct Bank / Digital Transfer';
+export type PaymentMethod = 
+  | 'Cash on Delivery (COD)' 
+  | 'Meezan Bank Transfer' 
+  | 'JazzCash' 
+  | 'Easypaisa' 
+  | 'Debit / Credit Card';
+
+export interface PaymentRecord {
+  id: string;
+  orderId: string;
+  method: PaymentMethod;
+  amount: number;
+  status: PaymentStatus;
+  transactionReference?: string; // TRX ID or Bank Reference
+  senderAccount?: string; // Sender phone or account
+  notes?: string;
+  submittedAt: string;
+  verifiedAt?: string;
+  verifiedBy?: string;
+}
 
 export interface Order {
   id: string;
@@ -68,7 +89,8 @@ export interface Order {
   discountAmount: number;
   status: OrderStatus;
   paymentMethod: PaymentMethod;
-  paymentStatus: 'Pending' | 'Paid';
+  paymentStatus: PaymentStatus;
+  paymentRecord?: PaymentRecord;
   shippingAddress: ShippingAddress;
   createdAt: string;
   statusHistory: {
@@ -82,10 +104,34 @@ export interface Order {
 
 export interface CustomerUser {
   id: string;
-  name: string;
   email: string;
-  phone: string;
-  address: string;
-  city: string;
-  savedOrdersCount: number;
+  name: string;
+  phone?: string;
+  address?: string;
+  city?: string;
+  postalCode?: string;
+  isAdmin?: boolean;
+  savedOrdersCount?: number;
+}
+
+export interface PakistanPaymentDetails {
+  meezanBank: {
+    bankName: string;
+    accountTitle: string;
+    accountNumber: string;
+    iban: string;
+    branch: string;
+    instructions: string;
+  };
+  jazzCash: {
+    accountTitle: string;
+    mobileNumber: string;
+    tillNumber?: string;
+    instructions: string;
+  };
+  easypaisa: {
+    accountTitle: string;
+    mobileNumber: string;
+    instructions: string;
+  };
 }

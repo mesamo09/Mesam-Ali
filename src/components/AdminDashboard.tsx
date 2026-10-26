@@ -18,7 +18,13 @@ import {
   Users,
   Layers,
   ArrowUpDown,
-  TrendingUp
+  TrendingUp,
+  CreditCard,
+  CheckCircle2,
+  XCircle,
+  ShieldAlert,
+  Database,
+  ExternalLink
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
@@ -32,15 +38,20 @@ export const AdminDashboard: React.FC = () => {
     deleteProduct, 
     updateInventoryStock, 
     updateOrderStatus,
+    verifyPaymentRecord,
     addCategory,
     resetAllDemoData,
     setIsAdminMode,
-    setActiveTab
+    setActiveTab,
+    setIsAuthModalOpen,
+    signIn,
+    isSupabaseActive
   } = useStore();
 
-  const [adminTab, setAdminTab] = useState<'overview' | 'orders' | 'products' | 'inventory' | 'categories' | 'customers'>('overview');
+  const [adminTab, setAdminTab] = useState<'overview' | 'orders' | 'payments' | 'products' | 'inventory' | 'categories' | 'customers'>('overview');
   const [productSearch, setProductSearch] = useState('');
   const [orderFilter, setOrderFilter] = useState<string>('all');
+  const [rejectReasonMap, setRejectReasonMap] = useState<Record<string, string>>({});
 
   // Modal states for Product Add/Edit
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -66,6 +77,67 @@ export const AdminDashboard: React.FC = () => {
   const activeOrdersCount = orders.filter(o => o.status === 'Pending' || o.status === 'Confirmed' || o.status === 'Processing' || o.status === 'Shipped').length;
   const lowStockCount = products.filter(p => p.stock <= 5).length;
   const outOfStockCount = products.filter(p => p.stock === 0).length;
+  
+  // Pending Pakistan manual payment verifications
+  const pendingPaymentApprovals = orders.filter(o => 
+    o.paymentStatus === 'Pending Verification' && o.paymentMethod !== 'Cash on Delivery (COD)'
+  );
+
+  // Authorization Guard: Require Admin Role
+  if (!currentUser?.isAdmin) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-6">
+        <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto">
+          <ShieldAlert className="w-8 h-8" />
+        </div>
+
+        <div className="space-y-2">
+          <div className="text-xs font-mono text-amber-400 uppercase tracking-wider">
+            ADMIN AUTHORIZATION REQUIRED
+          </div>
+          <h2 className="font-display text-2xl font-bold text-white">
+            Restricted Administrator Portal
+          </h2>
+          <p className="text-xs text-neutral-400 max-w-md mx-auto">
+            Access to catalog modifications, inventory levels, order dispatches, and Pakistan bank transfer payment verification is strictly protected by administrative authorization.
+          </p>
+        </div>
+
+        <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-xl text-left text-xs space-y-2">
+          <span className="font-semibold text-neutral-300 block">Current Session:</span>
+          <p className="text-neutral-400">
+            Signed in as: <span className="text-white font-mono">{currentUser?.email || 'Guest / Unauthenticated'}</span>
+          </p>
+          <p className="text-neutral-400">
+            Administrative Role: <span className="text-rose-400 font-mono">Unauthorized</span>
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+          <button
+            onClick={() => {
+              // Quick sign-in with default admin credential
+              signIn('admin@mesam.pk', 'admin123456');
+            }}
+            className="w-full sm:w-auto px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-amber-500/20"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Sign In as Store Administrator (admin@mesam.pk)</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setIsAdminMode(false);
+              setActiveTab('store');
+            }}
+            className="w-full sm:w-auto px-4 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 text-xs rounded-xl border border-neutral-800 cursor-pointer"
+          >
+            Return to Customer Store
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const handleOpenAddProduct = () => {
     setEditingProductId(null);
@@ -165,18 +237,24 @@ export const AdminDashboard: React.FC = () => {
       {/* Admin Top Header Banner */}
       <div className="bg-amber-950/20 border border-amber-500/30 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg font-bold text-white font-display">Store Administrator Control Panel</h2>
               <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-mono uppercase">
-                PRD Section 7.2
+                Admin: {currentUser.name}
               </span>
+              {isSupabaseActive && (
+                <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px] font-mono flex items-center gap-1">
+                  <Database className="w-2.5 h-2.5" />
+                  <span>PostgreSQL Active</span>
+                </span>
+              )}
             </div>
-            <p className="text-xs text-neutral-400">
-              Manage automotive products, stock levels, order status dispatches, and sales reports.
+            <p className="text-xs text-neutral-400 mt-0.5">
+              Manage automotive products, stock levels, order dispatches, and Pakistan bank & wallet payment verifications.
             </p>
           </div>
         </div>
@@ -212,6 +290,12 @@ export const AdminDashboard: React.FC = () => {
         {[
           { id: 'overview', label: 'Overview & Reports', icon: TrendingUp },
           { id: 'orders', label: `Orders (${orders.length})`, icon: ShoppingBag },
+          { 
+            id: 'payments', 
+            label: `Payment Approvals (${pendingPaymentApprovals.length})`, 
+            icon: CreditCard,
+            badge: pendingPaymentApprovals.length > 0 ? pendingPaymentApprovals.length : undefined
+          },
           { id: 'products', label: `Products (${products.length})`, icon: Package },
           { id: 'inventory', label: 'Inventory & Pricing', icon: ArrowUpDown },
           { id: 'categories', label: `Categories (${categories.length})`, icon: Layers },
@@ -223,7 +307,7 @@ export const AdminDashboard: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setAdminTab(tab.id as any)}
-              className={`px-3.5 py-2 rounded-lg font-medium flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`px-3.5 py-2 rounded-lg font-medium flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer relative ${
                 isActive
                   ? 'bg-neutral-800 text-white border border-neutral-700 shadow-sm'
                   : 'text-neutral-400 hover:text-white hover:bg-neutral-900'
@@ -231,6 +315,9 @@ export const AdminDashboard: React.FC = () => {
             >
               <Icon className={`w-4 h-4 ${isActive ? 'text-amber-400' : 'text-neutral-500'}`} />
               <span>{tab.label}</span>
+              {tab.badge && (
+                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse ml-0.5" />
+              )}
             </button>
           );
         })}
@@ -265,13 +352,13 @@ export const AdminDashboard: React.FC = () => {
 
             <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
               <div className="flex items-center justify-between text-neutral-400 mb-2">
-                <span className="text-xs font-mono">TOTAL CATALOG ITEMS</span>
-                <Package className="w-4 h-4 text-amber-400" />
+                <span className="text-xs font-mono">PENDING VERIFICATIONS</span>
+                <CreditCard className={`w-4 h-4 ${pendingPaymentApprovals.length > 0 ? 'text-amber-400' : 'text-neutral-500'}`} />
               </div>
-              <div className="text-2xl font-bold text-white font-mono tabular-nums">
-                {products.length}
+              <div className={`text-2xl font-bold font-mono tabular-nums ${pendingPaymentApprovals.length > 0 ? 'text-amber-400' : 'text-white'}`}>
+                {pendingPaymentApprovals.length}
               </div>
-              <span className="text-[11px] text-neutral-500 mt-1 block">Across {categories.length} car categories</span>
+              <span className="text-[11px] text-neutral-500 mt-1 block">Bank / JazzCash / Easypaisa TRX</span>
             </div>
 
             <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
@@ -346,7 +433,7 @@ export const AdminDashboard: React.FC = () => {
                       <select
                         value={ord.status}
                         onChange={(e) => updateOrderStatus(ord.id, e.target.value as OrderStatus)}
-                        className="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-amber-400"
+                        className="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-amber-400 cursor-pointer"
                       >
                         <option value="Pending">Pending</option>
                         <option value="Confirmed">Confirmed</option>
@@ -369,7 +456,7 @@ export const AdminDashboard: React.FC = () => {
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-bold text-white">Order Management (PRD Section 14)</h3>
+              <h3 className="text-base font-bold text-white">Order Fulfillment & Dispatch</h3>
               <p className="text-xs text-neutral-400">Update order status. Changes reflect instantaneously in the customer tracking portal.</p>
             </div>
 
@@ -400,7 +487,7 @@ export const AdminDashboard: React.FC = () => {
                     <th className="p-3.5">Customer & City</th>
                     <th className="p-3.5">Items</th>
                     <th className="p-3.5">Amount</th>
-                    <th className="p-3.5">Payment</th>
+                    <th className="p-3.5">Payment & TRX</th>
                     <th className="p-3.5">Status Update</th>
                   </tr>
                 </thead>
@@ -428,9 +515,16 @@ export const AdminDashboard: React.FC = () => {
                       </td>
                       <td className="p-3.5">
                         <span className="block text-neutral-300">{order.paymentMethod}</span>
-                        <span className={`text-[10px] font-semibold ${order.paymentStatus === 'Paid' ? 'text-emerald-400' : 'text-amber-400'}`}>
-                          ● {order.paymentStatus}
-                        </span>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span className={`text-[10px] font-semibold ${order.paymentStatus === 'Paid' ? 'text-emerald-400' : 'text-amber-400'}`}>
+                            ● {order.paymentStatus}
+                          </span>
+                          {order.paymentRecord?.transactionReference && (
+                            <span className="font-mono text-[10px] bg-neutral-950 px-1 py-0.5 rounded text-neutral-400 border border-neutral-800">
+                              TRX: {order.paymentRecord.transactionReference}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="p-3.5 whitespace-nowrap">
                         <select
@@ -451,6 +545,170 @@ export const AdminDashboard: React.FC = () => {
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: PAYMENT VERIFICATION (PAKISTAN METHODS) */}
+      {adminTab === 'payments' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <CreditCard className="w-5 h-5 text-amber-400" />
+                <span>Pakistan Payment Verification Hub</span>
+              </h3>
+              <p className="text-xs text-neutral-400">
+                Verify customer-submitted transaction references for Meezan Bank, JazzCash, and Easypaisa manual transfers before marking orders as Paid.
+              </p>
+            </div>
+
+            <div className="text-xs font-mono text-amber-400 bg-amber-950/40 border border-amber-800/60 px-3 py-1.5 rounded-lg">
+              {pendingPaymentApprovals.length} Transfers Awaiting Verification
+            </div>
+          </div>
+
+          {/* Payment list */}
+          <div className="space-y-3">
+            {orders.filter(o => o.paymentMethod !== 'Cash on Delivery (COD)' || o.paymentRecord?.transactionReference).length === 0 ? (
+              <div className="p-8 text-center bg-neutral-900 border border-neutral-800 rounded-2xl text-xs text-neutral-400">
+                No bank transfer or digital wallet payments have been placed yet.
+              </div>
+            ) : (
+              orders
+                .filter(o => o.paymentMethod !== 'Cash on Delivery (COD)' || o.paymentRecord?.transactionReference)
+                .map(order => {
+                  const pkrAmount = Math.round(order.totalAmount * 280);
+                  const isPending = order.paymentStatus === 'Pending Verification';
+                  const rejectReason = rejectReasonMap[order.id] || '';
+
+                  return (
+                    <div 
+                      key={order.id} 
+                      className={`p-5 bg-neutral-900 rounded-2xl border transition-all space-y-4 ${
+                        isPending ? 'border-amber-500/40 shadow-lg shadow-amber-950/20' : 'border-neutral-800'
+                      }`}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-800">
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono font-bold text-white text-base">{order.id}</span>
+                          <span className={`px-2.5 py-0.5 rounded text-xs font-mono font-semibold ${
+                            order.paymentStatus === 'Paid'
+                              ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                              : order.paymentStatus === 'Failed'
+                              ? 'bg-rose-950 text-rose-300 border border-rose-800'
+                              : 'bg-amber-950 text-amber-300 border border-amber-800 animate-pulse'
+                          }`}>
+                            ● {order.paymentStatus}
+                          </span>
+                        </div>
+
+                        <div className="text-right">
+                          <div className="font-mono font-bold text-white text-base">
+                            ${order.totalAmount.toFixed(2)}
+                            <span className="text-xs text-cyan-400 font-normal ml-1">
+                              (Rs. {pkrAmount.toLocaleString()})
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-neutral-500">
+                            Placed on {new Date(order.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Payment Details Grid */}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                        <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 space-y-1">
+                          <span className="text-[10px] font-mono text-neutral-500 uppercase">Customer Information</span>
+                          <p className="font-semibold text-white">{order.shippingAddress.fullName}</p>
+                          <p className="text-neutral-400">{order.shippingAddress.phone}</p>
+                          <p className="text-neutral-400">{order.shippingAddress.email}</p>
+                          <p className="text-neutral-500 text-[11px]">{order.shippingAddress.city}, Pakistan</p>
+                        </div>
+
+                        <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 space-y-1">
+                          <span className="text-[10px] font-mono text-neutral-500 uppercase">Transfer Channel</span>
+                          <p className="font-semibold text-cyan-400">{order.paymentMethod}</p>
+                          <p className="text-neutral-400">Order Ref: <span className="font-mono text-white">{order.id}</span></p>
+                          {order.paymentRecord?.senderAccount && (
+                            <p className="text-neutral-400">Sender Account: <span className="font-mono text-white">{order.paymentRecord.senderAccount}</span></p>
+                          )}
+                        </div>
+
+                        <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 space-y-1.5">
+                          <span className="text-[10px] font-mono text-neutral-500 uppercase">Customer Submitted TRX ID</span>
+                          {order.paymentRecord?.transactionReference ? (
+                            <div className="font-mono text-sm text-amber-300 bg-amber-950/40 p-1.5 rounded border border-amber-800/40 select-all">
+                              {order.paymentRecord.transactionReference}
+                            </div>
+                          ) : (
+                            <p className="text-amber-400 text-xs italic">
+                              Customer has not submitted a TRX ID yet.
+                            </p>
+                          )}
+                          {order.paymentRecord?.notes && (
+                            <p className="text-neutral-400 text-[11px]">Note: "{order.paymentRecord.notes}"</p>
+                          )}
+                          {order.paymentRecord?.verifiedBy && (
+                            <p className="text-neutral-500 text-[10px]">
+                              Verified by: {order.paymentRecord.verifiedBy} ({new Date(order.paymentRecord.verifiedAt || '').toLocaleDateString()})
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Admin Decision Actions */}
+                      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+                        <div className="text-xs text-neutral-400">
+                          {order.paymentStatus === 'Paid' ? (
+                            <span className="text-emerald-400 flex items-center gap-1.5">
+                              <CheckCircle2 className="w-4 h-4" />
+                              <span>Verified in merchant account. Ready for dispatch.</span>
+                            </span>
+                          ) : order.paymentStatus === 'Failed' ? (
+                            <span className="text-rose-400 flex items-center gap-1.5">
+                              <XCircle className="w-4 h-4" />
+                              <span>Payment rejected or invalid. Customer notified.</span>
+                            </span>
+                          ) : (
+                            <span className="text-amber-400 flex items-center gap-1.5">
+                              <AlertTriangle className="w-4 h-4" />
+                              <span>Check your Meezan Bank / JazzCash / Easypaisa statement before approving.</span>
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                          {order.paymentStatus !== 'Paid' && (
+                            <button
+                              onClick={() => {
+                                verifyPaymentRecord(order.id, true, 'Verified by Store Manager');
+                              }}
+                              className="flex-1 sm:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-md"
+                            >
+                              <Check className="w-4 h-4" />
+                              <span>Approve & Mark Paid</span>
+                            </button>
+                          )}
+
+                          {order.paymentStatus !== 'Failed' && (
+                            <button
+                              onClick={() => {
+                                const reason = prompt('Reason for rejecting payment reference:', 'Transaction ID not found in bank statement') || 'Invalid transaction reference';
+                                verifyPaymentRecord(order.id, false, reason);
+                              }}
+                              className="flex-1 sm:flex-none px-3.5 py-2 bg-neutral-800 hover:bg-rose-950/60 text-neutral-300 hover:text-rose-300 border border-neutral-700 hover:border-rose-800 text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                              <X className="w-4 h-4" />
+                              <span>Reject Proof</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+            )}
           </div>
         </div>
       )}
@@ -568,7 +826,7 @@ export const AdminDashboard: React.FC = () => {
           <div>
             <h3 className="text-base font-bold text-white">Rapid Inventory & Price Control</h3>
             <p className="text-xs text-neutral-400">
-              Immediately update quantities and retail prices. When stock reaches 0, system automatically locks customer purchases (FR-12).
+              Immediately update quantities and retail prices. When stock reaches 0, system automatically locks customer purchases.
             </p>
           </div>
 
@@ -640,7 +898,7 @@ export const AdminDashboard: React.FC = () => {
             
             {/* Category List */}
             <div className="md:col-span-8 bg-neutral-900 border border-neutral-800 rounded-2xl p-5 space-y-4">
-              <h3 className="text-base font-bold text-white">Car Accessory Categories (PRD Section 6)</h3>
+              <h3 className="text-base font-bold text-white">Car Accessory Categories</h3>
               
               <div className="space-y-3">
                 {categories.map(cat => {
@@ -702,7 +960,7 @@ export const AdminDashboard: React.FC = () => {
       {adminTab === 'customers' && (
         <div className="space-y-4">
           <div>
-            <h3 className="text-base font-bold text-white">Registered Customers (PRD Section 7.2)</h3>
+            <h3 className="text-base font-bold text-white">Registered Customers</h3>
             <p className="text-xs text-neutral-400">View customer profile contacts, shipping destinations, and lifetime orders.</p>
           </div>
 
@@ -710,12 +968,13 @@ export const AdminDashboard: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="p-4 bg-neutral-950 rounded-xl border border-neutral-800 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white text-sm">{currentUser.name} (Primary Demo User)</span>
+                  <span className="font-bold text-white text-sm">Customer Profile (Demo User)</span>
                   <span className="text-cyan-400 font-mono text-[11px]">Active</span>
                 </div>
-                <p className="text-neutral-400">Email: {currentUser.email}</p>
-                <p className="text-neutral-400">Phone: {currentUser.phone}</p>
-                <p className="text-neutral-400">Address: {currentUser.address}, {currentUser.city}</p>
+                <p className="text-neutral-400">Name: Mesam Ali</p>
+                <p className="text-neutral-400">Email: customer@mesam.pk</p>
+                <p className="text-neutral-400">Phone: +92 300 1234567</p>
+                <p className="text-neutral-400">Address: Model Town, Quetta</p>
                 <div className="pt-2 border-t border-neutral-850 flex justify-between text-neutral-300 font-mono">
                   <span>Total Orders Placed:</span>
                   <span className="text-white font-bold">{orders.length}</span>
@@ -847,7 +1106,7 @@ export const AdminDashboard: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsProductModalOpen(false)}
-                  className="px-4 py-2 bg-neutral-800 text-neutral-300 rounded-lg hover:bg-neutral-700"
+                  className="px-4 py-2 bg-neutral-800 text-neutral-300 rounded-lg hover:bg-neutral-700 cursor-pointer"
                 >
                   Cancel
                 </button>

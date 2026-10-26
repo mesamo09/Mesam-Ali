@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import { OrderStatus } from '../types';
 import { resolveImage, onImageErrorFallback } from '../assets/images';
+import { PAKISTAN_PAYMENT_CONFIG } from '../lib/supabase';
 import { 
   Search, 
   Package, 
@@ -13,23 +14,69 @@ import {
   MapPin, 
   Calendar,
   ExternalLink,
-  ShieldCheck
+  ShieldCheck,
+  CreditCard,
+  Send,
+  Check,
+  Copy,
+  Info
 } from 'lucide-react';
 
 const STATUS_STEPS: OrderStatus[] = ['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered'];
 
 export const OrderTrackingView: React.FC = () => {
-  const { orders, activeTrackingOrderId, setActiveTrackingOrderId, setIsAdminMode, setActiveTab } = useStore();
-  const [searchInput, setSearchInput] = useState(activeTrackingOrderId || '');
+  const { 
+    orders, 
+    activeTrackingOrderId, 
+    setActiveTrackingOrderId, 
+    setIsAdminMode, 
+    setActiveTab,
+    submitPaymentProof,
+    currentUser
+  } = useStore();
 
-  // Find active order or fallback to first order
+  const [searchInput, setSearchInput] = useState(activeTrackingOrderId || '');
+  const [trxInput, setTrxInput] = useState('');
+  const [senderAccountInput, setSenderAccountInput] = useState('');
+  const [isSubmittingTrx, setIsSubmittingTrx] = useState(false);
+  const [trxFeedback, setTrxFeedback] = useState<string | null>(null);
+
+  // If customer is logged in and not admin, only their orders should be in quick track
+  const availableOrders = orders.filter(o => {
+    if (!currentUser || currentUser.isAdmin) return true;
+    return o.userId === currentUser.id || o.shippingAddress.email === currentUser.email;
+  });
+
+  // Find active order or fallback
   const currentOrder = orders.find(o => o.id.toLowerCase() === (activeTrackingOrderId || '').toLowerCase()) 
+    || availableOrders[0] 
     || orders[0];
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchInput.trim()) {
       setActiveTrackingOrderId(searchInput.trim().toUpperCase());
+    }
+  };
+
+  const handleSubmitTrx = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentOrder || !trxInput.trim()) return;
+
+    setIsSubmittingTrx(true);
+    setTrxFeedback(null);
+    try {
+      const res = await submitPaymentProof(
+        currentOrder.id, 
+        trxInput.trim(), 
+        senderAccountInput.trim()
+      );
+      setTrxFeedback(res.message);
+      setTrxInput('');
+    } catch (e: any) {
+      setTrxFeedback('Failed to submit reference. Please try again.');
+    } finally {
+      setIsSubmittingTrx(false);
     }
   };
 
@@ -48,7 +95,7 @@ export const OrderTrackingView: React.FC = () => {
           MESAM ENTERPRISES LOGISTICS
         </div>
         <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-          Real-Time Order Tracking
+          Real-Time Order Tracking & Verification
         </h2>
         <p className="text-xs sm:text-sm text-neutral-400 mt-1">
           Monitor your car accessories package from our fulfillment hub directly to your garage door.
@@ -79,7 +126,7 @@ export const OrderTrackingView: React.FC = () => {
         {/* Quick Recent Order Chips */}
         <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-neutral-800/80 text-xs">
           <span className="text-neutral-500 text-[11px]">Quick Track:</span>
-          {orders.slice(0, 4).map(o => (
+          {availableOrders.slice(0, 4).map(o => (
             <button
               key={o.id}
               onClick={() => {
@@ -115,6 +162,14 @@ export const OrderTrackingView: React.FC = () => {
                       : 'bg-cyan-950 text-cyan-300 border border-cyan-800'
                   }`}>
                     {currentOrder.status.toUpperCase()}
+                  </span>
+
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-medium ${
+                    currentOrder.paymentStatus === 'Paid'
+                      ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800/60'
+                      : 'bg-amber-950/80 text-amber-300 border border-amber-800/60'
+                  }`}>
+                    ● {currentOrder.paymentStatus}
                   </span>
                 </div>
                 <p className="text-xs text-neutral-400 mt-1">
@@ -195,9 +250,114 @@ export const OrderTrackingView: React.FC = () => {
                   Estimated Delivery: <strong className="text-white font-mono">{currentOrder.estimatedDelivery || 'In 3-5 business days'}</strong>
                 </span>
               </div>
-              <span className="text-neutral-500 text-[11px]">Standard Express Service</span>
+              <span className="text-neutral-500 text-[11px]">TCS Express Logistics</span>
             </div>
           </div>
+
+          {/* Pakistan Manual Payment Verification Panel */}
+          {currentOrder.paymentMethod !== 'Cash on Delivery (COD)' && (
+            <div className="bg-neutral-900/90 border border-neutral-800 rounded-2xl p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-neutral-800">
+                <div>
+                  <h4 className="text-xs font-mono font-semibold text-neutral-300 uppercase tracking-wider flex items-center gap-2">
+                    <CreditCard className="w-4 h-4 text-emerald-400" />
+                    <span>Payment Verification Status ({currentOrder.paymentMethod})</span>
+                  </h4>
+                  <p className="text-[11px] text-neutral-400 mt-0.5">
+                    For bank and mobile wallet transfers, verification is completed before dispatch.
+                  </p>
+                </div>
+
+                <span className={`px-2.5 py-1 rounded text-xs font-mono font-bold ${
+                  currentOrder.paymentStatus === 'Paid'
+                    ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                    : currentOrder.paymentStatus === 'Failed'
+                    ? 'bg-rose-950 text-rose-300 border border-rose-800'
+                    : 'bg-amber-950 text-amber-300 border border-amber-800'
+                }`}>
+                  {currentOrder.paymentStatus}
+                </span>
+              </div>
+
+              {currentOrder.paymentStatus === 'Paid' ? (
+                <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-800/60 text-xs text-emerald-300 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                  <span>
+                    Payment verified & confirmed by accounting team. Transaction Reference: <strong className="font-mono text-white">{currentOrder.paymentRecord?.transactionReference || 'VERIFIED'}</strong>.
+                  </span>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-800/40 text-xs text-amber-300 flex items-start gap-2">
+                    <Clock className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                    <div>
+                      <p className="font-semibold text-white">Payment Verification In Progress</p>
+                      <p className="text-neutral-400 text-[11px] mt-0.5">
+                        Please provide your Transaction ID (TRX ID) from your bank app or JazzCash/Easypaisa SMS so we can confirm the transfer.
+                      </p>
+                    </div>
+                  </div>
+
+                  {currentOrder.paymentRecord?.transactionReference && (
+                    <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 text-xs flex justify-between items-center">
+                      <div>
+                        <span className="text-[10px] text-neutral-500 uppercase font-mono block">Submitted TRX Reference</span>
+                        <span className="font-mono text-cyan-400 font-bold">{currentOrder.paymentRecord.transactionReference}</span>
+                      </div>
+                      <span className="text-[11px] text-neutral-400 font-mono">Under Admin Audit</span>
+                    </div>
+                  )}
+
+                  {trxFeedback && (
+                    <div className="p-2.5 rounded-lg bg-cyan-950/50 border border-cyan-800 text-xs text-cyan-300 flex items-center gap-2">
+                      <Check className="w-4 h-4" />
+                      <span>{trxFeedback}</span>
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSubmitTrx} className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
+                    <div className="sm:col-span-6">
+                      <label className="block text-[11px] font-medium text-neutral-300 mb-1">
+                        Enter / Update TRX ID (11-digit or Bank Reference)
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={trxInput}
+                        onChange={(e) => setTrxInput(e.target.value)}
+                        placeholder="e.g. 02938192841"
+                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono placeholder-neutral-500 focus:outline-none focus:border-cyan-500"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-4">
+                      <label className="block text-[11px] font-medium text-neutral-300 mb-1">
+                        Sender Mobile / Account (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={senderAccountInput}
+                        onChange={(e) => setSenderAccountInput(e.target.value)}
+                        placeholder="e.g. 0300 1234567"
+                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono placeholder-neutral-500 focus:outline-none focus:border-cyan-500"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 flex items-end">
+                      <button
+                        type="submit"
+                        disabled={isSubmittingTrx || !trxInput.trim()}
+                        className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-xs rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Submit</span>
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Details Grid: Order Items & Delivery Destination */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
@@ -289,7 +449,7 @@ export const OrderTrackingView: React.FC = () => {
 
               {/* Admin update helper banner */}
               <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 text-xs flex items-center justify-between">
-                <span className="text-neutral-400">Want to simulate dispatching?</span>
+                <span className="text-neutral-400">Store Administrator Portal</span>
                 <button
                   onClick={() => {
                     setIsAdminMode(true);
@@ -316,7 +476,7 @@ export const OrderTrackingView: React.FC = () => {
           </p>
           <button
             onClick={() => {
-              if (orders[0]) setActiveTrackingOrderId(orders[0].id);
+              if (availableOrders[0]) setActiveTrackingOrderId(availableOrders[0].id);
             }}
             className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-white font-medium text-xs rounded-lg transition-colors cursor-pointer"
           >

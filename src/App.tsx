@@ -15,6 +15,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
+import { AuthModal } from './components/AuthModal';
 import { Footer } from './components/Footer';
 
 const AppContent: React.FC = () => {
@@ -48,6 +49,7 @@ const AppContent: React.FC = () => {
       <ProductDetailModal />
       <CartDrawer />
       <CheckoutModal />
+      <AuthModal />
 
       {/* Comprehensive Footer with PRD Acknowledgement */}
       <Footer />
