@@ -15,6 +15,27 @@ export interface Category {
   itemCount?: number;
 }
 
+export type SellerStatus = 'pending_approval' | 'approved' | 'suspended' | 'rejected';
+
+export interface SellerProfile {
+  id: string; // matches auth user ID or UUID
+  storeName: string;
+  storeSlug: string;
+  storePhone: string;
+  supportEmail: string;
+  city: string;
+  dispatchAddress: string;
+  cnicNumber: string;
+  bankName: string;
+  bankAccountTitle: string;
+  bankIban: string;
+  status: SellerStatus;
+  rejectionReason?: string;
+  rating: number;
+  totalCompletedOrders: number;
+  createdAt: string;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -30,6 +51,10 @@ export interface Product {
   specifications: Record<string, string>;
   compatibleVehicles?: string[];
   isFeatured?: boolean;
+  sellerId?: string;
+  sellerName?: string;
+  dispatchCity?: string;
+  isApproved?: boolean;
 }
 
 export interface CartItem {
@@ -39,6 +64,10 @@ export interface CartItem {
 
 export type OrderStatus = 'Pending' | 'Confirmed' | 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled';
 
+export type SubOrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'returned';
+
+export type EscrowStatus = 'held_escrow' | 'available_for_payout' | 'settled_paid' | 'refunded_cancelled';
+
 export type PaymentStatus = 'Pending Verification' | 'Paid' | 'Failed' | 'Refunded';
 
 export interface OrderItem {
@@ -47,6 +76,11 @@ export interface OrderItem {
   productImage: string;
   price: number;
   quantity: number;
+  sellerId?: string;
+  sellerName?: string;
+  sellerOrderId?: string;
+  commissionRate?: number; // 0.05
+  commissionAmount?: number;
 }
 
 export interface ShippingAddress {
@@ -80,6 +114,57 @@ export interface PaymentRecord {
   verifiedBy?: string;
 }
 
+export interface SellerOrder {
+  id: string; // e.g. ME-8492-S1
+  parentOrderId: string;
+  sellerId: string;
+  sellerStoreName: string;
+  dispatchCity: string;
+  items: OrderItem[];
+  subtotalAmount: number;
+  shippingFee: number;
+  commissionRate: number; // 0.05
+  commissionAmount: number; // subtotal * 0.05
+  sellerNetAmount: number; // (subtotal * 0.95) + shippingFee
+  status: SubOrderStatus;
+  courierName?: string; // TCS, Leopard, Trax, Call Courier, PostEx
+  trackingNumber?: string;
+  dispatchedAt?: string;
+  deliveredAt?: string;
+  escrowReleaseDate?: string; // deliveredAt + 7 days
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface CommissionLedger {
+  id: string;
+  sellerOrderId: string;
+  sellerId: string;
+  sellerStoreName: string;
+  subtotal: number;
+  commissionRate: number; // 0.05
+  platformFee: number; // 5%
+  sellerPayoutAmount: number; // 95% + shipping
+  status: EscrowStatus;
+  availableAt?: string;
+  settledAt?: string;
+  payoutReference?: string;
+  createdAt: string;
+}
+
+export interface SellerPayout {
+  id: string;
+  sellerId: string;
+  sellerStoreName: string;
+  amount: number;
+  bankName: string;
+  bankAccountTitle: string;
+  bankIban: string;
+  ibftReference: string; // 1Link or Bank Reference
+  processedAt: string;
+  notes?: string;
+}
+
 export interface Order {
   id: string;
   userId: string;
@@ -100,7 +185,10 @@ export interface Order {
   }[];
   trackingNumber?: string;
   estimatedDelivery?: string;
+  sellerOrders?: SellerOrder[];
 }
+
+export type UserRole = 'customer' | 'seller' | 'admin';
 
 export interface CustomerUser {
   id: string;
@@ -111,6 +199,9 @@ export interface CustomerUser {
   city?: string;
   postalCode?: string;
   isAdmin?: boolean;
+  role?: UserRole;
+  isSeller?: boolean;
+  sellerProfile?: SellerProfile;
   savedOrdersCount?: number;
 }
 

@@ -31,13 +31,24 @@ export const CartDrawer: React.FC = () => {
 
   if (!isCartDrawerOpen) return null;
 
-  const FREE_SHIPPING_THRESHOLD = 99;
-  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - cartTotal);
-  const progressPercent = Math.min(100, (cartTotal / FREE_SHIPPING_THRESHOLD) * 100);
+  // Group items by vendor parcel
+  const sellerGroups: { [sellerId: string]: { sellerName: string; city: string; items: typeof cart } } = {};
+  cart.forEach(item => {
+    const sId = item.product.sellerId || 'seller-mesam-direct';
+    const sName = item.product.sellerName || 'Mesam Enterprises Direct';
+    const sCity = item.product.dispatchCity || 'Lahore';
+    if (!sellerGroups[sId]) {
+      sellerGroups[sId] = { sellerName: sName, city: sCity, items: [] };
+    }
+    sellerGroups[sId].items.push(item);
+  });
 
-  const shippingFee = cartTotal >= FREE_SHIPPING_THRESHOLD || cart.length === 0 ? 0 : 9.99;
+  const uniqueSellersCount = Object.keys(sellerGroups).length;
+  // User Confirmed Decision: Per-seller shipping fee for each dispatched parcel (Rs. 250 per parcel)
+  const perSellerShippingFee = 250;
+  const totalShippingFee = cart.length === 0 ? 0 : uniqueSellersCount * perSellerShippingFee;
   const discountAmount = appliedPromo ? appliedPromo.discount : 0;
-  const grandTotal = Math.max(0, cartTotal + shippingFee - discountAmount);
+  const grandTotal = Math.max(0, cartTotal + totalShippingFee - discountAmount);
 
   const handleApplyPromo = (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,7 +88,7 @@ export const CartDrawer: React.FC = () => {
               <ShoppingBag className="w-5 h-5 text-cyan-400" />
               <h2 className="text-base font-semibold text-white">Your Shopping Cart</h2>
               <span className="text-xs text-neutral-400 font-mono">
-                ({cart.reduce((sum, i) => sum + i.quantity, 0)} items)
+                ({cart.reduce((sum, i) => sum + i.quantity, 0)} items · {uniqueSellersCount} {uniqueSellersCount === 1 ? 'parcel' : 'parcels'})
               </span>
             </div>
             <button
@@ -89,31 +100,19 @@ export const CartDrawer: React.FC = () => {
             </button>
           </div>
 
-          {/* Free Shipping Progress bar */}
-          <div className="px-5 py-3 bg-neutral-950 border-b border-neutral-800 text-xs">
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="flex items-center gap-1.5 text-neutral-300">
-                <Truck className="w-3.5 h-3.5 text-cyan-400" />
-                {remainingForFreeShipping === 0 ? (
-                  <span className="text-emerald-400 font-medium">Free express shipping unlocked!</span>
-                ) : (
-                  <span>
-                    Add <strong className="text-cyan-400 font-mono">${remainingForFreeShipping.toFixed(2)}</strong> more for FREE shipping
-                  </span>
-                )}
+          {/* Multi-Vendor Parcel Info Banner */}
+          {uniqueSellersCount > 1 && (
+            <div className="px-5 py-2.5 bg-neutral-950 border-b border-neutral-800 text-xs flex items-center justify-between">
+              <div className="flex items-center gap-2 text-neutral-300">
+                <Truck className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>Multi-Vendor Order: Dispatched in <strong>{uniqueSellersCount} independent parcels</strong></span>
               </div>
-              <span className="font-mono text-neutral-400 tabular-nums">{Math.round(progressPercent)}%</span>
+              <span className="text-neutral-400 text-[11px] font-mono">Rs. {perSellerShippingFee}/parcel</span>
             </div>
-            <div className="w-full bg-neutral-800 h-1.5 rounded-full overflow-hidden">
-              <div 
-                className="bg-cyan-500 h-full transition-all duration-300 rounded-full"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-          </div>
+          )}
 
-          {/* Cart Item List */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {/* Cart Item List Grouped by Vendor Parcel */}
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6">
             {cart.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4">
                 <div className="w-16 h-16 rounded-full bg-neutral-800/60 border border-neutral-700 flex items-center justify-center text-neutral-500">
@@ -136,66 +135,83 @@ export const CartDrawer: React.FC = () => {
                 </button>
               </div>
             ) : (
-              cart.map((item) => (
-                <div 
-                  key={item.product.id}
-                  className="flex gap-3 p-3 bg-neutral-950/60 rounded-xl border border-neutral-800"
-                >
-                  {/* Thumbnail */}
-                  <img
-                    src={resolveImage(item.product.image)}
-                    alt={item.product.name}
-                    onError={onImageErrorFallback}
-                    className="w-20 h-20 rounded-lg object-cover bg-neutral-900 border border-neutral-800 shrink-0"
-                    referrerPolicy="no-referrer"
-                  />
-
-                  {/* Details */}
-                  <div className="flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <h4 className="text-xs font-semibold text-white line-clamp-2">
-                          {item.product.name}
-                        </h4>
-                        <button
-                          onClick={() => removeFromCart(item.product.id)}
-                          className="text-neutral-500 hover:text-rose-400 p-1 transition-colors cursor-pointer"
-                          title="Remove item"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <span className="text-[11px] text-neutral-400 font-mono">
-                        ${item.product.price.toFixed(2)} each
+              Object.entries(sellerGroups).map(([sId, group], groupIdx) => (
+                <div key={sId} className="space-y-3">
+                  {/* Parcel Header */}
+                  <div className="flex items-center justify-between pb-1.5 border-b border-neutral-800 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-800 text-cyan-400 font-mono text-[10px]">
+                        Parcel {groupIdx + 1}
                       </span>
+                      <span className="font-semibold text-white">{group.sellerName}</span>
                     </div>
-
-                    <div className="flex items-center justify-between pt-2">
-                      {/* Quantity stepper */}
-                      <div className="flex items-center bg-neutral-900 border border-neutral-700 rounded-md">
-                        <button
-                          onClick={() => updateCartQuantity(item.product.id, item.quantity - 1)}
-                          className="p-1 text-neutral-400 hover:text-white cursor-pointer"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <span className="px-2 text-xs font-mono font-bold tabular-nums">
-                          {item.quantity}
-                        </span>
-                        <button
-                          onClick={() => updateCartQuantity(item.product.id, item.quantity + 1)}
-                          disabled={item.quantity >= item.product.stock}
-                          className="p-1 text-neutral-400 hover:text-white disabled:opacity-30 cursor-pointer"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                      </div>
-
-                      <span className="text-sm font-bold font-mono text-cyan-400 tabular-nums">
-                        ${(item.product.price * item.quantity).toFixed(2)}
-                      </span>
-                    </div>
+                    <span className="text-neutral-400 text-[11px]">
+                      From {group.city} (Rs. {perSellerShippingFee})
+                    </span>
                   </div>
+
+                  {group.items.map((item) => (
+                    <div 
+                      key={item.product.id}
+                      className="flex gap-3 p-3 bg-neutral-950/60 rounded-xl border border-neutral-800"
+                    >
+                      {/* Thumbnail */}
+                      <img
+                        src={resolveImage(item.product.image)}
+                        alt={item.product.name}
+                        onError={onImageErrorFallback}
+                        className="w-16 h-16 rounded-lg object-cover bg-neutral-900 border border-neutral-800 shrink-0"
+                        referrerPolicy="no-referrer"
+                      />
+
+                      {/* Details */}
+                      <div className="flex-1 flex flex-col justify-between">
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <h4 className="text-xs font-semibold text-white line-clamp-1">
+                              {item.product.name}
+                            </h4>
+                            <button
+                              onClick={() => removeFromCart(item.product.id)}
+                              className="text-neutral-500 hover:text-rose-400 p-1 transition-colors cursor-pointer"
+                              title="Remove item"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <span className="text-[11px] text-neutral-400 font-mono">
+                            ${item.product.price.toFixed(2)} each
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-1">
+                          {/* Quantity stepper */}
+                          <div className="flex items-center bg-neutral-900 border border-neutral-700 rounded-md">
+                            <button
+                              onClick={() => updateCartQuantity(item.product.id, item.quantity - 1)}
+                              className="p-1 text-neutral-400 hover:text-white cursor-pointer"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="px-2 text-xs font-mono font-bold tabular-nums">
+                              {item.quantity}
+                            </span>
+                            <button
+                              onClick={() => updateCartQuantity(item.product.id, item.quantity + 1)}
+                              disabled={item.quantity >= item.product.stock}
+                              className="p-1 text-neutral-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+
+                          <span className="text-xs font-bold font-mono text-cyan-400 tabular-nums">
+                            ${(item.product.price * item.quantity).toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ))
             )}
@@ -245,9 +261,9 @@ export const CartDrawer: React.FC = () => {
                   <span className="font-mono text-white tabular-nums">${cartTotal.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Estimated Shipping</span>
+                  <span>Estimated Shipping ({uniqueSellersCount} {uniqueSellersCount === 1 ? 'parcel' : 'parcels'})</span>
                   <span className="font-mono text-white tabular-nums">
-                    {shippingFee === 0 ? <span className="text-emerald-400">FREE</span> : `$${shippingFee.toFixed(2)}`}
+                    {totalShippingFee === 0 ? <span className="text-emerald-400">FREE</span> : `$${totalShippingFee.toFixed(2)}`}
                   </span>
                 </div>
                 {appliedPromo && (

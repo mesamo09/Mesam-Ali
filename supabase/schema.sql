@@ -282,3 +282,179 @@ INSERT INTO public.products (id, name, category_id, price, original_price, stock
   ('prod-004', 'StealthFit 7-Layer All-Weather Weatherproof Car Cover', 'exterior', 79.90, 99.00, 8, '/images/hero_automotive_cockpit.jpg', 4.7, 38, 'Heavy duty 7-ply Oxford exterior with soft fleece inner lining that protects vehicle paint against hail, intense sun UV rays, snow, tree sap, and dust storms. Includes windproof wheel tie-downs and reflective safety strips.', '["Heavy-duty 210D ripstop Oxford", "Ultra-soft brushed cotton interior", "Driver door zipper access", "4-point windproof wheel buckles"]'::jsonb, '{"Material": "7-Layer Multi-Composite", "Waterproof Rating": "3000mm"}'::jsonb, '["Universal", "Honda Civic", "Toyota Corolla"]'::jsonb, false),
   ('prod-005', 'VoltStrike 2000A Jump Starter & 150PSI Digital Inflator', 'safety', 115.00, 145.00, 12, '/images/product_smart_dashcam.jpg', 4.9, 51, 'The ultimate roadside emergency tool: 2000A peak current to jump-start all gas or up to 8.0L diesel engines in seconds, paired with a high-accuracy 150PSI auto-stop digital tire inflator and 20,000mAh power bank.', '["2000A Peak Current jump starter", "150 PSI cordless tire inflator", "20,000mAh power bank with USB-C PD 45W", "400-lumen emergency strobe flashlight"]'::jsonb, '{"Battery Capacity": "20,000mAh", "Peak Current": "2000 Amps", "Max Pressure": "150 PSI"}'::jsonb, '["Universal", "All Vehicles"]'::jsonb, true)
 ON CONFLICT (id) DO NOTHING;
+
+-- ==============================================================================
+-- 13. MULTI-VENDOR MARKETPLACE EXTENSION SCHEMA
+-- ==============================================================================
+
+-- CUSTOM ENUMS
+DO $$ BEGIN
+  CREATE TYPE seller_status_type AS ENUM ('pending_approval', 'approved', 'suspended', 'rejected');
+EXCEPTION
+  WHEN duplicate_object THEN null;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE sub_order_status_type AS ENUM ('pending', 'processing', 'shipped', 'delivered', 'cancelled', 'returned');
+EXCEPTION
+  WHEN duplicate_object THEN null;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE escrow_status_type AS ENUM ('held_escrow', 'available_for_payout', 'settled_paid', 'refunded_cancelled');
+EXCEPTION
+  WHEN duplicate_object THEN null;
+END $$;
+
+-- EXTEND PROFILES
+ALTER TABLE public.profiles 
+  ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'customer',
+  ADD COLUMN IF NOT EXISTS is_seller BOOLEAN DEFAULT FALSE;
+
+-- SELLER PROFILES & KYC TABLE
+CREATE TABLE IF NOT EXISTS public.seller_profiles (
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  store_name TEXT NOT NULL UNIQUE,
+  store_slug TEXT NOT NULL UNIQUE,
+  store_phone TEXT NOT NULL,
+  support_email TEXT NOT NULL,
+  city TEXT NOT NULL,
+  dispatch_address TEXT NOT NULL,
+  cnic_number TEXT NOT NULL,
+  bank_name TEXT NOT NULL,
+  bank_account_title TEXT NOT NULL,
+  bank_iban TEXT NOT NULL,
+  status seller_status_type DEFAULT 'pending_approval',
+  rejection_reason TEXT,
+  rating NUMERIC(3, 2) DEFAULT 5.0,
+  total_completed_orders INTEGER DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- EXTEND PRODUCTS WITH SELLER REFERENCE
+ALTER TABLE public.products 
+  ADD COLUMN IF NOT EXISTS seller_id UUID REFERENCES auth.users(id) ON DELETE RESTRICT,
+  ADD COLUMN IF NOT EXISTS seller_name TEXT DEFAULT 'Mesam Enterprises Direct',
+  ADD COLUMN IF NOT EXISTS dispatch_city TEXT DEFAULT 'Lahore',
+  ADD COLUMN IF NOT EXISTS is_approved BOOLEAN DEFAULT TRUE;
+
+-- SELLER SUB-ORDERS (Per-vendor parcel dispatch and tracking)
+CREATE TABLE IF NOT EXISTS public.seller_orders (
+  id TEXT PRIMARY KEY, -- e.g. ME-8492-S1
+  parent_order_id TEXT NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
+  seller_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
+  seller_store_name TEXT NOT NULL,
+  dispatch_city TEXT NOT NULL,
+  subtotal_amount NUMERIC(10, 2) NOT NULL CHECK (subtotal_amount >= 0),
+  shipping_fee NUMERIC(10, 2) NOT NULL DEFAULT 250.00,
+  commission_rate NUMERIC(4, 3) DEFAULT 0.050,
+  commission_amount NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+  seller_net_amount NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+  status sub_order_status_type DEFAULT 'pending',
+  courier_name TEXT,
+  tracking_number TEXT,
+  dispatched_at TIMESTAMPTZ,
+  delivered_at TIMESTAMPTZ,
+  escrow_release_date TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- EXTEND ORDER ITEMS
+ALTER TABLE public.order_items
+  ADD COLUMN IF NOT EXISTS seller_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS seller_name TEXT DEFAULT 'Mesam Enterprises Direct',
+  ADD COLUMN IF NOT EXISTS seller_order_id TEXT REFERENCES public.seller_orders(id) ON DELETE CASCADE,
+  ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(4, 3) DEFAULT 0.050,
+  ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(10, 2) DEFAULT 0.00;
+
+-- COMMISSION & ESCROW LEDGER (7-Day Return Window Hold)
+CREATE TABLE IF NOT EXISTS public.commission_ledgers (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  seller_order_id TEXT NOT NULL REFERENCES public.seller_orders(id) ON DELETE CASCADE,
+  seller_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
+  seller_store_name TEXT NOT NULL,
+  subtotal NUMERIC(10, 2) NOT NULL,
+  commission_rate NUMERIC(4, 3) DEFAULT 0.050,
+  platform_fee NUMERIC(10, 2) NOT NULL,
+  seller_payout_amount NUMERIC(10, 2) NOT NULL,
+  status escrow_status_type DEFAULT 'held_escrow',
+  available_at TIMESTAMPTZ,
+  settled_at TIMESTAMPTZ,
+  payout_reference TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- SELLER PAYOUT SETTLEMENTS (1Link IBFT Transfer Records)
+CREATE TABLE IF NOT EXISTS public.seller_payouts (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  seller_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
+  seller_store_name TEXT NOT NULL,
+  amount NUMERIC(10, 2) NOT NULL CHECK (amount > 0),
+  bank_name TEXT NOT NULL,
+  bank_account_title TEXT NOT NULL,
+  bank_iban TEXT NOT NULL,
+  ibft_reference TEXT NOT NULL,
+  processed_at TIMESTAMPTZ DEFAULT NOW(),
+  notes TEXT
+);
+
+-- ==============================================================================
+-- 14. MULTI-VENDOR ROW LEVEL SECURITY (RLS) POLICIES
+-- ==============================================================================
+ALTER TABLE public.seller_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.seller_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.commission_ledgers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.seller_payouts ENABLE ROW LEVEL SECURITY;
+
+-- SELLER PROFILES POLICIES
+CREATE POLICY "Public can view approved seller stores"
+  ON public.seller_profiles FOR SELECT
+  USING (status = 'approved' OR id = auth.uid() OR public.is_admin());
+
+CREATE POLICY "Users can register their seller profile"
+  ON public.seller_profiles FOR INSERT
+  WITH CHECK (auth.uid() = id);
+
+CREATE POLICY "Sellers can update their own profile details"
+  ON public.seller_profiles FOR UPDATE
+  USING (auth.uid() = id OR public.is_admin());
+
+-- SELLER ORDERS POLICIES
+CREATE POLICY "Sellers view own sub-orders, customers view their parent sub-orders"
+  ON public.seller_orders FOR SELECT
+  USING (
+    seller_id = auth.uid() OR 
+    public.is_admin() OR
+    EXISTS (
+      SELECT 1 FROM public.orders 
+      WHERE orders.id = seller_orders.parent_order_id AND orders.user_id = auth.uid()
+    )
+  );
+
+CREATE POLICY "Sellers can update fulfillment and tracking on own sub-orders"
+  ON public.seller_orders FOR UPDATE
+  USING (seller_id = auth.uid() OR public.is_admin());
+
+CREATE POLICY "Anyone can insert seller sub-orders on order placement"
+  ON public.seller_orders FOR INSERT
+  WITH CHECK (true);
+
+-- COMMISSION LEDGERS POLICIES
+CREATE POLICY "Sellers view own commission ledger, admins view all"
+  ON public.commission_ledgers FOR SELECT
+  USING (seller_id = auth.uid() OR public.is_admin());
+
+CREATE POLICY "Admins manage commission ledger"
+  ON public.commission_ledgers FOR ALL
+  USING (public.is_admin());
+
+-- SELLER PAYOUTS POLICIES
+CREATE POLICY "Sellers view their own payout receipts"
+  ON public.seller_payouts FOR SELECT
+  USING (seller_id = auth.uid() OR public.is_admin());
+
+CREATE POLICY "Admins create and manage payout records"
+  ON public.seller_payouts FOR ALL
+  USING (public.is_admin());

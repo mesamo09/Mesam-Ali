@@ -188,6 +188,18 @@ export const ProductDetailModal: React.FC = () => {
                 {product.description}
               </p>
 
+              {/* Multi-Vendor Seller Attribution */}
+              <div className="p-3 rounded-lg bg-neutral-950 border border-neutral-800 flex items-center justify-between text-xs">
+                <div>
+                  <span className="text-neutral-400">Sold & Dispatched by:</span>{' '}
+                  <span className="font-semibold text-white">{product.sellerName || 'Mesam Enterprises Direct'}</span>
+                  <span className="text-neutral-500 text-[11px] block mt-0.5">Dispatches from {product.dispatchCity || 'Lahore'} · 7-Day Inspection Guarantee</span>
+                </div>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-800 text-cyan-300 font-medium shrink-0">
+                  Verified Vendor
+                </span>
+              </div>
+
               {/* Vehicle Compatibility Banner */}
               <div className="p-3 rounded-lg bg-neutral-950 border border-neutral-800 flex items-start gap-2.5 text-xs">
                 <Car className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />

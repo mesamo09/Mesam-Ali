@@ -12,6 +12,8 @@ import { ProductCatalog } from './components/ProductCatalog';
 import { OrderTrackingView } from './components/OrderTrackingView';
 import { CustomerAccountView } from './components/CustomerAccountView';
 import { AdminDashboard } from './components/AdminDashboard';
+import { SellerDashboardView } from './components/SellerDashboardView';
+import { SellerApplicationModal } from './components/SellerApplicationModal';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
@@ -30,6 +32,8 @@ const AppContent: React.FC = () => {
       <main className="flex-1">
         {isAdminMode || activeTab === 'admin' ? (
           <AdminDashboard />
+        ) : activeTab === 'seller-portal' ? (
+          <SellerDashboardView />
         ) : activeTab === 'catalog' ? (
           <ProductCatalog />
         ) : activeTab === 'tracking' ? (
@@ -50,6 +54,7 @@ const AppContent: React.FC = () => {
       <CartDrawer />
       <CheckoutModal />
       <AuthModal />
+      <SellerApplicationModal />
 
       {/* Comprehensive Footer with PRD Acknowledgement */}
       <Footer />
@@ -64,3 +69,4 @@ export default function App() {
     </StoreProvider>
   );
 }
+

@@ -1,10 +1,81 @@
-import { Category, Product, Order, CustomerUser } from '../types';
+import { Category, Product, Order, CustomerUser, SellerProfile, CommissionLedger, SellerPayout } from '../types';
 import { 
   heroCockpitImg, 
   seatCoversImg, 
   ceramicKitImg, 
   smartDashcamImg 
 } from '../assets/images';
+
+export const INITIAL_SELLERS: SellerProfile[] = [
+  {
+    id: 'seller-mesam-direct',
+    storeName: 'Mesam Enterprises Direct',
+    storeSlug: 'mesam-direct',
+    storePhone: '+92 300 1234567',
+    supportEmail: 'support@mesamenterprises.pk',
+    city: 'Lahore',
+    dispatchAddress: 'Main Warehouse #4, Motorway Industrial Park, Lahore',
+    cnicNumber: '35201-1234567-1',
+    bankName: 'Meezan Bank Limited',
+    bankAccountTitle: 'Mesam Enterprises PK',
+    bankIban: 'PK86MEZN0001090104819201',
+    status: 'approved',
+    rating: 5.0,
+    totalCompletedOrders: 84,
+    createdAt: '2026-08-01T00:00:00Z'
+  },
+  {
+    id: 'seller-apex-lahore',
+    storeName: 'Apex Performance PK',
+    storeSlug: 'apex-performance',
+    storePhone: '+92 321 8847291',
+    supportEmail: 'orders@apexperformance.pk',
+    city: 'Lahore',
+    dispatchAddress: 'Shop #18, Montgomery Road Auto Market, Lahore',
+    cnicNumber: '35202-9847123-3',
+    bankName: 'Habib Bank Limited (HBL)',
+    bankAccountTitle: 'Apex Performance Store',
+    bankIban: 'PK45HABB0018471029481729',
+    status: 'approved',
+    rating: 4.9,
+    totalCompletedOrders: 42,
+    createdAt: '2026-08-15T00:00:00Z'
+  },
+  {
+    id: 'seller-karachi-hub',
+    storeName: 'Karachi AutoTech Accessories',
+    storeSlug: 'karachi-autotech',
+    storePhone: '+92 333 4918274',
+    supportEmail: 'contact@autotechkhi.com',
+    city: 'Karachi',
+    dispatchAddress: 'Plaza Auto Market, 2nd Floor, M.A. Jinnah Road, Karachi',
+    cnicNumber: '42101-5829104-5',
+    bankName: 'Bank Alfalah',
+    bankAccountTitle: 'AutoTech Accessories Sindh',
+    bankIban: 'PK12ALFH0003920184729104',
+    status: 'approved',
+    rating: 4.8,
+    totalCompletedOrders: 31,
+    createdAt: '2026-09-01T00:00:00Z'
+  },
+  {
+    id: 'seller-islamabad-motors',
+    storeName: 'Islamabad Motor Sparx',
+    storeSlug: 'islamabad-motor-sparx',
+    storePhone: '+92 312 9018472',
+    supportEmail: 'sparx.isb@gmail.com',
+    city: 'Islamabad',
+    dispatchAddress: 'G-9 Markaz, Automotive Commercial Plaza, Islamabad',
+    cnicNumber: '61101-4918273-7',
+    bankName: 'Faysal Bank Limited',
+    bankAccountTitle: 'Motor Sparx Hub',
+    bankIban: 'PK67FAYS0029104829104829',
+    status: 'pending_approval',
+    rating: 4.7,
+    totalCompletedOrders: 0,
+    createdAt: '2026-10-20T11:30:00Z'
+  }
+];
 
 export const CATEGORIES: Category[] = [
   {
@@ -76,7 +147,11 @@ export const INITIAL_PRODUCTS: Product[] = [
       'Warranty': '2 Years Limited'
     },
     compatibleVehicles: ['Universal', 'Toyota Corolla', 'Honda Civic', 'Hyundai Elantra', 'Toyota Camry', 'Kia Sportage'],
-    isFeatured: true
+    isFeatured: true,
+    sellerId: 'seller-mesam-direct',
+    sellerName: 'Mesam Enterprises Direct',
+    dispatchCity: 'Lahore',
+    isApproved: true
   },
   {
     id: 'prod-002',
@@ -104,7 +179,11 @@ export const INITIAL_PRODUCTS: Product[] = [
       'Origin': 'Engineered Formulation'
     },
     compatibleVehicles: ['Universal', 'All Vehicles'],
-    isFeatured: true
+    isFeatured: true,
+    sellerId: 'seller-apex-lahore',
+    sellerName: 'Apex Performance PK',
+    dispatchCity: 'Lahore',
+    isApproved: true
   },
   {
     id: 'prod-003',
@@ -132,7 +211,11 @@ export const INITIAL_PRODUCTS: Product[] = [
       'Display': '2.0-inch OLED IPS Screen'
     },
     compatibleVehicles: ['Universal', 'All Vehicles'],
-    isFeatured: true
+    isFeatured: true,
+    sellerId: 'seller-karachi-hub',
+    sellerName: 'Karachi AutoTech Accessories',
+    dispatchCity: 'Karachi',
+    isApproved: true
   },
   {
     id: 'prod-004',
@@ -159,7 +242,11 @@ export const INITIAL_PRODUCTS: Product[] = [
       'Included': 'Storage duffel bag & steel cable padlock'
     },
     compatibleVehicles: ['Universal', 'Honda Civic', 'Toyota Corolla', 'Hyundai Tucson', 'Toyota Fortuner'],
-    isFeatured: false
+    isFeatured: false,
+    sellerId: 'seller-mesam-direct',
+    sellerName: 'Mesam Enterprises Direct',
+    dispatchCity: 'Lahore',
+    isApproved: true
   },
   {
     id: 'prod-005',
@@ -187,7 +274,11 @@ export const INITIAL_PRODUCTS: Product[] = [
       'Weight': '1.35 kg'
     },
     compatibleVehicles: ['Universal', 'All Vehicles'],
-    isFeatured: true
+    isFeatured: true,
+    sellerId: 'seller-apex-lahore',
+    sellerName: 'Apex Performance PK',
+    dispatchCity: 'Lahore',
+    isApproved: true
   },
   {
     id: 'prod-006',
@@ -214,7 +305,11 @@ export const INITIAL_PRODUCTS: Product[] = [
       'Rotation': '360° Ball Joint'
     },
     compatibleVehicles: ['Universal', 'All Vehicles'],
-    isFeatured: false
+    isFeatured: false,
+    sellerId: 'seller-karachi-hub',
+    sellerName: 'Karachi AutoTech Accessories',
+    dispatchCity: 'Karachi',
+    isApproved: true
   },
   {
     id: 'prod-007',
@@ -241,7 +336,11 @@ export const INITIAL_PRODUCTS: Product[] = [
       'Color': 'Graphite Carbon Black'
     },
     compatibleVehicles: ['Universal', 'All Vehicles', 'Hatchbacks', 'SUVs', 'Sedans'],
-    isFeatured: false
+    isFeatured: false,
+    sellerId: 'seller-mesam-direct',
+    sellerName: 'Mesam Enterprises Direct',
+    dispatchCity: 'Lahore',
+    isApproved: true
   },
   {
     id: 'prod-008',
@@ -269,7 +368,11 @@ export const INITIAL_PRODUCTS: Product[] = [
       'Voltage': '12V-24V DC'
     },
     compatibleVehicles: ['Universal', 'Toyota Corolla', 'Honda Civic', 'Suzuki Swift', 'Toyota Hilux'],
-    isFeatured: true
+    isFeatured: true,
+    sellerId: 'seller-apex-lahore',
+    sellerName: 'Apex Performance PK',
+    dispatchCity: 'Lahore',
+    isApproved: true
   },
   {
     id: 'prod-009',
@@ -296,7 +399,11 @@ export const INITIAL_PRODUCTS: Product[] = [
       'Length': '1x 110cm + 5x 75cm acrylic bars'
     },
     compatibleVehicles: ['Universal', 'All Vehicles'],
-    isFeatured: false
+    isFeatured: false,
+    sellerId: 'seller-karachi-hub',
+    sellerName: 'Karachi AutoTech Accessories',
+    dispatchCity: 'Karachi',
+    isApproved: true
   },
   {
     id: 'prod-010',
@@ -323,7 +430,11 @@ export const INITIAL_PRODUCTS: Product[] = [
       'Safe On': 'Ceramic Coated, Waxed, or Bare Paint'
     },
     compatibleVehicles: ['Universal', 'All Vehicles'],
-    isFeatured: false
+    isFeatured: false,
+    sellerId: 'seller-mesam-direct',
+    sellerName: 'Mesam Enterprises Direct',
+    dispatchCity: 'Lahore',
+    isApproved: true
   },
   {
     id: 'prod-011',
@@ -331,7 +442,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     category: 'exterior',
     price: 19.99,
     originalPrice: 28.00,
-    stock: 0, // Testing out-of-stock scenario (FR-12: A product cannot be ordered when stock is zero)
+    stock: 0,
     image: heroCockpitImg,
     rating: 4.5,
     reviewCount: 29,
@@ -349,7 +460,11 @@ export const INITIAL_PRODUCTS: Product[] = [
       'Adhesion': 'Genuine 3M VHB'
     },
     compatibleVehicles: ['Universal', 'Honda Civic', 'Toyota Corolla', 'Suzuki Alto', 'Kia Sportage'],
-    isFeatured: false
+    isFeatured: false,
+    sellerId: 'seller-apex-lahore',
+    sellerName: 'Apex Performance PK',
+    dispatchCity: 'Lahore',
+    isApproved: true
   },
   {
     id: 'prod-012',
@@ -376,7 +491,11 @@ export const INITIAL_PRODUCTS: Product[] = [
       'Supported OS': 'iOS & Android'
     },
     compatibleVehicles: ['Universal', 'All 1996+ OBD2 Vehicles'],
-    isFeatured: false
+    isFeatured: false,
+    sellerId: 'seller-karachi-hub',
+    sellerName: 'Karachi AutoTech Accessories',
+    dispatchCity: 'Karachi',
+    isApproved: true
   }
 ];
 
@@ -390,18 +509,28 @@ export const INITIAL_ORDERS: Order[] = [
         productName: 'Executive Perforated Nappa Leather Seat Covers',
         productImage: seatCoversImg,
         price: 189.99,
-        quantity: 1
+        quantity: 1,
+        sellerId: 'seller-mesam-direct',
+        sellerName: 'Mesam Enterprises Direct',
+        sellerOrderId: 'ME-8492-S1',
+        commissionRate: 0.05,
+        commissionAmount: 9.50
       },
       {
         productId: 'prod-002',
         productName: 'ApexShield 9H Ceramic Coating & Detailing Kit',
         productImage: ceramicKitImg,
         price: 64.50,
-        quantity: 1
+        quantity: 1,
+        sellerId: 'seller-apex-lahore',
+        sellerName: 'Apex Performance PK',
+        sellerOrderId: 'ME-8492-S2',
+        commissionRate: 0.05,
+        commissionAmount: 3.23
       }
     ],
     totalAmount: 254.49,
-    shippingFee: 0,
+    shippingFee: 500, // Rs. 250 per vendor parcel x 2 vendors
     discountAmount: 0,
     status: 'Shipped',
     paymentMethod: 'Cash on Delivery (COD)',
@@ -420,9 +549,73 @@ export const INITIAL_ORDERS: Order[] = [
     estimatedDelivery: '2026-10-06',
     statusHistory: [
       { status: 'Pending', timestamp: '2026-10-02 14:20', note: 'Order placed by customer via Cash on Delivery' },
-      { status: 'Confirmed', timestamp: '2026-10-02 16:00', note: 'Order verified and confirmed by store administrator' },
-      { status: 'Processing', timestamp: '2026-10-03 09:30', note: 'Items packed securely in Mesam Enterprises fulfillment hub' },
-      { status: 'Shipped', timestamp: '2026-10-04 11:15', note: 'Dispatched via Express Courier. Tracking ID: TCS-902184920PK' }
+      { status: 'Confirmed', timestamp: '2026-10-02 16:00', note: 'Order verified and split to 2 independent sellers' },
+      { status: 'Processing', timestamp: '2026-10-03 09:30', note: 'Sellers packaging respective parcels' },
+      { status: 'Shipped', timestamp: '2026-10-04 11:15', note: 'Parcels handed to couriers' }
+    ],
+    sellerOrders: [
+      {
+        id: 'ME-8492-S1',
+        parentOrderId: 'ME-8492',
+        sellerId: 'seller-mesam-direct',
+        sellerStoreName: 'Mesam Enterprises Direct',
+        dispatchCity: 'Lahore',
+        items: [
+          {
+            productId: 'prod-001',
+            productName: 'Executive Perforated Nappa Leather Seat Covers',
+            productImage: seatCoversImg,
+            price: 189.99,
+            quantity: 1,
+            sellerId: 'seller-mesam-direct',
+            sellerName: 'Mesam Enterprises Direct',
+            sellerOrderId: 'ME-8492-S1',
+            commissionRate: 0.05,
+            commissionAmount: 9.50
+          }
+        ],
+        subtotalAmount: 189.99,
+        shippingFee: 250,
+        commissionRate: 0.05,
+        commissionAmount: 9.50,
+        sellerNetAmount: 180.49 + 250,
+        status: 'shipped',
+        courierName: 'TCS Express',
+        trackingNumber: 'TCS-902184920PK',
+        dispatchedAt: '2026-10-04T11:15:00Z',
+        createdAt: '2026-10-02T14:20:00Z'
+      },
+      {
+        id: 'ME-8492-S2',
+        parentOrderId: 'ME-8492',
+        sellerId: 'seller-apex-lahore',
+        sellerStoreName: 'Apex Performance PK',
+        dispatchCity: 'Lahore',
+        items: [
+          {
+            productId: 'prod-002',
+            productName: 'ApexShield 9H Ceramic Coating & Detailing Kit',
+            productImage: ceramicKitImg,
+            price: 64.50,
+            quantity: 1,
+            sellerId: 'seller-apex-lahore',
+            sellerName: 'Apex Performance PK',
+            sellerOrderId: 'ME-8492-S2',
+            commissionRate: 0.05,
+            commissionAmount: 3.23
+          }
+        ],
+        subtotalAmount: 64.50,
+        shippingFee: 250,
+        commissionRate: 0.05,
+        commissionAmount: 3.23,
+        sellerNetAmount: 61.27 + 250,
+        status: 'shipped',
+        courierName: 'Trax Logistics',
+        trackingNumber: 'TRAX-849201PK',
+        dispatchedAt: '2026-10-04T12:00:00Z',
+        createdAt: '2026-10-02T14:20:00Z'
+      }
     ]
   },
   {
@@ -434,11 +627,16 @@ export const INITIAL_ORDERS: Order[] = [
         productName: 'VisionPro 4K Ultra-HD Dual Dashcam with Night Vision',
         productImage: smartDashcamImg,
         price: 139.00,
-        quantity: 1
+        quantity: 1,
+        sellerId: 'seller-karachi-hub',
+        sellerName: 'Karachi AutoTech Accessories',
+        sellerOrderId: 'ME-7815-S1',
+        commissionRate: 0.05,
+        commissionAmount: 6.95
       }
     ],
     totalAmount: 139.00,
-    shippingFee: 0,
+    shippingFee: 250,
     discountAmount: 0,
     status: 'Delivered',
     paymentMethod: 'Debit / Credit Card',
@@ -460,6 +658,41 @@ export const INITIAL_ORDERS: Order[] = [
       { status: 'Processing', timestamp: '2026-09-24 14:00', note: 'QC inspection completed' },
       { status: 'Shipped', timestamp: '2026-09-25 09:00', note: 'Handed to courier' },
       { status: 'Delivered', timestamp: '2026-09-27 15:30', note: 'Delivered and signed by recipient' }
+    ],
+    sellerOrders: [
+      {
+        id: 'ME-7815-S1',
+        parentOrderId: 'ME-7815',
+        sellerId: 'seller-karachi-hub',
+        sellerStoreName: 'Karachi AutoTech Accessories',
+        dispatchCity: 'Karachi',
+        items: [
+          {
+            productId: 'prod-003',
+            productName: 'VisionPro 4K Ultra-HD Dual Dashcam with Night Vision',
+            productImage: smartDashcamImg,
+            price: 139.00,
+            quantity: 1,
+            sellerId: 'seller-karachi-hub',
+            sellerName: 'Karachi AutoTech Accessories',
+            sellerOrderId: 'ME-7815-S1',
+            commissionRate: 0.05,
+            commissionAmount: 6.95
+          }
+        ],
+        subtotalAmount: 139.00,
+        shippingFee: 250,
+        commissionRate: 0.05,
+        commissionAmount: 6.95,
+        sellerNetAmount: 132.05 + 250,
+        status: 'delivered',
+        courierName: 'TCS Express',
+        trackingNumber: 'TCS-781520119PK',
+        dispatchedAt: '2026-09-25T09:00:00Z',
+        deliveredAt: '2026-09-27T15:30:00Z',
+        escrowReleaseDate: '2026-10-04T15:30:00Z',
+        createdAt: '2026-09-24T10:15:00Z'
+      }
     ]
   },
   {
@@ -471,11 +704,16 @@ export const INITIAL_ORDERS: Order[] = [
         productName: 'VoltStrike 2000A Jump Starter & 150PSI Digital Inflator',
         productImage: smartDashcamImg,
         price: 115.00,
-        quantity: 1
+        quantity: 1,
+        sellerId: 'seller-apex-lahore',
+        sellerName: 'Apex Performance PK',
+        sellerOrderId: 'ME-9204-S1',
+        commissionRate: 0.05,
+        commissionAmount: 5.75
       }
     ],
     totalAmount: 115.00,
-    shippingFee: 0,
+    shippingFee: 250,
     discountAmount: 0,
     status: 'Processing',
     paymentMethod: 'Meezan Bank Transfer',
@@ -494,8 +732,105 @@ export const INITIAL_ORDERS: Order[] = [
     statusHistory: [
       { status: 'Pending', timestamp: '2026-10-04 18:00', note: 'Order placed by customer' },
       { status: 'Confirmed', timestamp: '2026-10-04 19:30', note: 'Bank transfer receipt verified' },
-      { status: 'Processing', timestamp: '2026-10-04 21:00', note: 'Allocated from primary inventory' }
+      { status: 'Processing', timestamp: '2026-10-04 21:00', note: 'Allocated to seller Apex Performance' }
+    ],
+    sellerOrders: [
+      {
+        id: 'ME-9204-S1',
+        parentOrderId: 'ME-9204',
+        sellerId: 'seller-apex-lahore',
+        sellerStoreName: 'Apex Performance PK',
+        dispatchCity: 'Lahore',
+        items: [
+          {
+            productId: 'prod-005',
+            productName: 'VoltStrike 2000A Jump Starter & 150PSI Digital Inflator',
+            productImage: smartDashcamImg,
+            price: 115.00,
+            quantity: 1,
+            sellerId: 'seller-apex-lahore',
+            sellerName: 'Apex Performance PK',
+            sellerOrderId: 'ME-9204-S1',
+            commissionRate: 0.05,
+            commissionAmount: 5.75
+          }
+        ],
+        subtotalAmount: 115.00,
+        shippingFee: 250,
+        commissionRate: 0.05,
+        commissionAmount: 5.75,
+        sellerNetAmount: 109.25 + 250,
+        status: 'processing',
+        createdAt: '2026-10-04T18:00:00Z'
+      }
     ]
+  }
+];
+
+export const INITIAL_COMMISSION_LEDGERS: CommissionLedger[] = [
+  {
+    id: 'comm-led-01',
+    sellerOrderId: 'ME-7815-S1',
+    sellerId: 'seller-karachi-hub',
+    sellerStoreName: 'Karachi AutoTech Accessories',
+    subtotal: 139.00,
+    commissionRate: 0.05,
+    platformFee: 6.95,
+    sellerPayoutAmount: 132.05 + 250,
+    status: 'available_for_payout', // 7 days passed since delivery on 2026-09-27
+    availableAt: '2026-10-04T15:30:00Z',
+    createdAt: '2026-09-24T10:15:00Z'
+  },
+  {
+    id: 'comm-led-02',
+    sellerOrderId: 'ME-8492-S1',
+    sellerId: 'seller-mesam-direct',
+    sellerStoreName: 'Mesam Enterprises Direct',
+    subtotal: 189.99,
+    commissionRate: 0.05,
+    platformFee: 9.50,
+    sellerPayoutAmount: 180.49 + 250,
+    status: 'held_escrow',
+    createdAt: '2026-10-02T14:20:00Z'
+  },
+  {
+    id: 'comm-led-03',
+    sellerOrderId: 'ME-8492-S2',
+    sellerId: 'seller-apex-lahore',
+    sellerStoreName: 'Apex Performance PK',
+    subtotal: 64.50,
+    commissionRate: 0.05,
+    platformFee: 3.23,
+    sellerPayoutAmount: 61.27 + 250,
+    status: 'held_escrow',
+    createdAt: '2026-10-02T14:20:00Z'
+  },
+  {
+    id: 'comm-led-04',
+    sellerOrderId: 'ME-9204-S1',
+    sellerId: 'seller-apex-lahore',
+    sellerStoreName: 'Apex Performance PK',
+    subtotal: 115.00,
+    commissionRate: 0.05,
+    platformFee: 5.75,
+    sellerPayoutAmount: 109.25 + 250,
+    status: 'held_escrow',
+    createdAt: '2026-10-04T18:00:00Z'
+  }
+];
+
+export const INITIAL_SELLER_PAYOUTS: SellerPayout[] = [
+  {
+    id: 'payout-01',
+    sellerId: 'seller-karachi-hub',
+    sellerStoreName: 'Karachi AutoTech Accessories',
+    amount: 5400.00,
+    bankName: 'Bank Alfalah',
+    bankAccountTitle: 'AutoTech Accessories Sindh',
+    bankIban: 'PK12ALFH0003920184729104',
+    ibftReference: '1LINK-IBFT-984710291',
+    processedAt: '2026-09-20T16:00:00Z',
+    notes: 'Bi-monthly cleared order settlements'
   }
 ];
 
@@ -506,6 +841,10 @@ export const INITIAL_USER: CustomerUser = {
   phone: '+92 300 1234567',
   address: 'House #42, IT Campus Boulevard, BUITEMS City',
   city: 'Quetta',
+  isAdmin: true,
+  role: 'admin',
+  isSeller: true,
+  sellerProfile: INITIAL_SELLERS[0],
   savedOrdersCount: 2
 };
 
@@ -517,3 +856,4 @@ export const POPULAR_VEHICLES = [
   { make: 'Kia', models: ['Sportage', 'Picanto', 'Stonic', 'Sorento'] },
   { make: 'BMW', models: ['3 Series', '5 Series', 'X3', 'X5'] }
 ];
+

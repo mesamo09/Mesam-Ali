@@ -10,13 +10,22 @@ import {
   ShippingAddress, 
   PaymentMethod, 
   PaymentRecord,
-  CategoryId 
+  CategoryId,
+  SellerProfile,
+  SellerOrder,
+  CommissionLedger,
+  SellerPayout,
+  SubOrderStatus,
+  UserRole
 } from '../types';
 import { 
   CATEGORIES, 
   INITIAL_PRODUCTS, 
   INITIAL_ORDERS, 
-  INITIAL_USER 
+  INITIAL_USER,
+  INITIAL_SELLERS,
+  INITIAL_COMMISSION_LEDGERS,
+  INITIAL_SELLER_PAYOUTS
 } from '../data/initialData';
 import { resolveImage } from '../assets/images';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -41,20 +50,28 @@ interface StoreContextType {
   currentUser: CustomerUser | null;
   isAdminMode: boolean;
   selectedVehicle: VehicleSelection | null;
-  activeTab: 'store' | 'catalog' | 'tracking' | 'account' | 'admin';
+  activeTab: 'store' | 'catalog' | 'tracking' | 'account' | 'admin' | 'seller-portal';
   searchQuery: string;
   selectedCategory: CategoryId | 'all';
   selectedProductModal: Product | null;
   isCartDrawerOpen: boolean;
   isCheckoutModalOpen: boolean;
   isAuthModalOpen: boolean;
+  isSellerModalOpen: boolean;
   activeTrackingOrderId: string | null;
   cartTotal: number;
   cartItemCount: number;
   isSupabaseActive: boolean;
 
+  // Multi-vendor state
+  sellers: SellerProfile[];
+  sellerOrders: SellerOrder[];
+  commissionLedgers: CommissionLedger[];
+  sellerPayouts: SellerPayout[];
+  currentSellerProfile: SellerProfile | null;
+
   // Setters & Navigation
-  setActiveTab: (tab: 'store' | 'catalog' | 'tracking' | 'account' | 'admin') => void;
+  setActiveTab: (tab: 'store' | 'catalog' | 'tracking' | 'account' | 'admin' | 'seller-portal') => void;
   setIsAdminMode: (isAdmin: boolean) => void;
   setSearchQuery: (query: string) => void;
   setSelectedCategory: (cat: CategoryId | 'all') => void;
@@ -63,14 +80,26 @@ interface StoreContextType {
   setIsCartDrawerOpen: (open: boolean) => void;
   setIsCheckoutModalOpen: (open: boolean) => void;
   setIsAuthModalOpen: (open: boolean) => void;
+  setIsSellerModalOpen: (open: boolean) => void;
   setActiveTrackingOrderId: (id: string | null) => void;
 
-  // Authentication
+  // Authentication & Roles
   signIn: (email: string, password: string) => Promise<AuthResponse>;
   signUp: (email: string, password: string, fullName: string, phone?: string) => Promise<AuthResponse>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<AuthResponse>;
   updateUserProfile: (updated: Partial<CustomerUser>) => Promise<void>;
+  switchUserRole: (role: UserRole) => void;
+
+  // Multi-vendor seller actions
+  applyForSeller: (data: Omit<SellerProfile, 'id' | 'status' | 'rating' | 'totalCompletedOrders' | 'createdAt'>) => Promise<{ success: boolean; message: string }>;
+  updateSubOrderStatus: (subOrderId: string, status: SubOrderStatus, courierName?: string, trackingNumber?: string) => Promise<{ success: boolean; message: string }>;
+  
+  // Platform admin marketplace actions
+  approveSellerKYC: (sellerId: string) => Promise<{ success: boolean }>;
+  rejectSellerKYC: (sellerId: string, reason: string) => Promise<{ success: boolean }>;
+  recordSellerPayout: (sellerId: string, amount: number, ibftReference: string, notes?: string) => Promise<{ success: boolean }>;
+  matureEscrowLedgers: () => void;
 
   // Cart operations
   addToCart: (product: Product, quantity?: number) => { success: boolean; message?: string };
@@ -181,9 +210,42 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return INITIAL_USER;
   });
 
+  // Multi-vendor Marketplace State
+  const [sellers, setSellers] = useState<SellerProfile[]>(() => {
+    const saved = localStorage.getItem('mesam_sellers');
+    if (saved) {
+      try { return JSON.parse(saved); } catch (e) { console.error(e); }
+    }
+    return INITIAL_SELLERS;
+  });
+
+  const [sellerOrders, setSellerOrders] = useState<SellerOrder[]>(() => {
+    const saved = localStorage.getItem('mesam_seller_orders');
+    if (saved) {
+      try { return JSON.parse(saved); } catch (e) { console.error(e); }
+    }
+    return INITIAL_ORDERS.flatMap(o => o.sellerOrders || []);
+  });
+
+  const [commissionLedgers, setCommissionLedgers] = useState<CommissionLedger[]>(() => {
+    const saved = localStorage.getItem('mesam_commission_ledgers');
+    if (saved) {
+      try { return JSON.parse(saved); } catch (e) { console.error(e); }
+    }
+    return INITIAL_COMMISSION_LEDGERS;
+  });
+
+  const [sellerPayouts, setSellerPayouts] = useState<SellerPayout[]>(() => {
+    const saved = localStorage.getItem('mesam_seller_payouts');
+    if (saved) {
+      try { return JSON.parse(saved); } catch (e) { console.error(e); }
+    }
+    return INITIAL_SELLER_PAYOUTS;
+  });
+
   // UI state
   const [isAdminMode, setIsAdminMode] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'store' | 'catalog' | 'tracking' | 'account' | 'admin'>('store');
+  const [activeTab, setActiveTab] = useState<'store' | 'catalog' | 'tracking' | 'account' | 'admin' | 'seller-portal'>('store');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<CategoryId | 'all'>('all');
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleSelection | null>(null);
@@ -191,7 +253,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState<boolean>(false);
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState<boolean>(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+  const [isSellerModalOpen, setIsSellerModalOpen] = useState<boolean>(false);
   const [activeTrackingOrderId, setActiveTrackingOrderId] = useState<string | null>('ME-8492');
+
+  // Active seller profile if current user is a seller
+  const currentSellerProfile: SellerProfile | null = React.useMemo(() => {
+    if (!currentUser) return null;
+    if (currentUser.sellerProfile) return currentUser.sellerProfile;
+    const match = sellers.find(s => s.id === currentUser.id || s.supportEmail === currentUser.email);
+    if (match) return match;
+    // For testing/admin persona, allow fallback to first approved seller
+    if (currentUser.isAdmin || currentUser.role === 'seller' || currentUser.isSeller) {
+      return sellers[0];
+    }
+    return null;
+  }, [currentUser, sellers]);
 
   // Supabase Auth Listener & State Sync
   useEffect(() => {
@@ -207,6 +283,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           name: u.user_metadata?.full_name || u.email?.split('@')[0] || 'Customer',
           phone: u.user_metadata?.phone || '',
           isAdmin: Boolean(u.user_metadata?.is_admin || u.email?.includes('admin@')),
+          role: u.user_metadata?.role || (u.email?.includes('admin@') ? 'admin' : 'customer'),
+          isSeller: Boolean(u.user_metadata?.is_seller),
           savedOrdersCount: 0
         };
         setCurrentUser(profileUser);
@@ -222,6 +300,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           name: u.user_metadata?.full_name || u.email?.split('@')[0] || 'Customer',
           phone: u.user_metadata?.phone || '',
           isAdmin: Boolean(u.user_metadata?.is_admin || u.email?.includes('admin@')),
+          role: u.user_metadata?.role || (u.email?.includes('admin@') ? 'admin' : 'customer'),
+          isSeller: Boolean(u.user_metadata?.is_seller),
           savedOrdersCount: 0
         };
         setCurrentUser(profileUser);
@@ -249,6 +329,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     localStorage.setItem('mesam_orders', JSON.stringify(orders));
   }, [orders]);
+
+  useEffect(() => {
+    localStorage.setItem('mesam_sellers', JSON.stringify(sellers));
+  }, [sellers]);
+
+  useEffect(() => {
+    localStorage.setItem('mesam_seller_orders', JSON.stringify(sellerOrders));
+  }, [sellerOrders]);
+
+  useEffect(() => {
+    localStorage.setItem('mesam_commission_ledgers', JSON.stringify(commissionLedgers));
+  }, [commissionLedgers]);
+
+  useEffect(() => {
+    localStorage.setItem('mesam_seller_payouts', JSON.stringify(sellerPayouts));
+  }, [sellerPayouts]);
 
   useEffect(() => {
     if (currentUser) {
@@ -441,16 +537,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCart([]);
   };
 
-  // Checkout & Order Placement
+  // Checkout & Multi-Vendor Order Placement
   const placeOrder = async (
     address: ShippingAddress, 
     paymentMethod: PaymentMethod,
     promoDiscount = 0,
     paymentDetails?: { transactionReference?: string; senderAccount?: string; notes?: string }
   ): Promise<Order> => {
+    // 1. Group cart items by vendor/seller
+    const sellerGroups: { [sellerId: string]: CartItem[] } = {};
+    cart.forEach(item => {
+      const sId = item.product.sellerId || 'seller-mesam-direct';
+      if (!sellerGroups[sId]) sellerGroups[sId] = [];
+      sellerGroups[sId].push(item);
+    });
+
+    const uniqueSellerIds = Object.keys(sellerGroups);
+    // User Confirmed Decision: Per-seller shipping fee for each dispatched parcel (Rs. 250 per parcel)
+    const perSellerShippingFee = 250;
+    const totalShippingFee = Math.max(perSellerShippingFee, uniqueSellerIds.length * perSellerShippingFee);
     const rawTotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-    const shippingFee = rawTotal > 99 ? 0 : 9.99;
-    const finalTotal = Math.max(0, rawTotal + shippingFee - promoDiscount);
+    const finalTotal = Math.max(0, rawTotal + totalShippingFee - promoDiscount);
 
     // Deduct stock for each purchased item
     setProducts(prevProducts => 
@@ -470,7 +577,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const orderId = `ME-${randomSuffix}`;
     const userId = currentUser ? currentUser.id : `guest-${Date.now()}`;
 
-    // Determine initial payment status
     let initialPaymentStatus: PaymentStatus = 'Pending Verification';
     if (paymentMethod === 'Cash on Delivery (COD)') {
       initialPaymentStatus = 'Pending Verification';
@@ -480,7 +586,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {
         status: 'Pending' as OrderStatus,
         timestamp: new Date().toLocaleString([], { hour12: false }),
-        note: `Order placed via ${paymentMethod}.`
+        note: `Order placed via ${paymentMethod} across ${uniqueSellerIds.length} vendor parcels.`
       }
     ];
 
@@ -504,18 +610,81 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       submittedAt: new Date().toISOString()
     } : undefined;
 
+    // 2. Generate Seller Sub-Orders with 5% Platform Commission & 95% Seller Net Payout
+    const generatedSellerOrders: SellerOrder[] = uniqueSellerIds.map((sId, index) => {
+      const itemsInGroup = sellerGroups[sId];
+      const sProfile = sellers.find(s => s.id === sId);
+      const storeName = sProfile?.storeName || itemsInGroup[0]?.product.sellerName || 'Mesam Enterprises Direct';
+      const dispatchCity = sProfile?.city || itemsInGroup[0]?.product.dispatchCity || 'Lahore';
+      const groupSubtotal = itemsInGroup.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+      const commissionRate = 0.05; // 5% marketplace commission
+      const commissionAmount = Number((groupSubtotal * commissionRate).toFixed(2));
+      const sellerNetAmount = Number(((groupSubtotal * (1 - commissionRate)) + perSellerShippingFee).toFixed(2));
+      const subOrderId = `${orderId}-S${index + 1}`;
+
+      return {
+        id: subOrderId,
+        parentOrderId: orderId,
+        sellerId: sId,
+        sellerStoreName: storeName,
+        dispatchCity: dispatchCity,
+        items: itemsInGroup.map(item => ({
+          productId: item.product.id,
+          productName: item.product.name,
+          productImage: item.product.image,
+          price: item.product.price,
+          quantity: item.quantity,
+          sellerId: sId,
+          sellerName: storeName,
+          sellerOrderId: subOrderId,
+          commissionRate,
+          commissionAmount: Number((item.product.price * item.quantity * commissionRate).toFixed(2))
+        })),
+        subtotalAmount: Number(groupSubtotal.toFixed(2)),
+        shippingFee: perSellerShippingFee,
+        commissionRate,
+        commissionAmount,
+        sellerNetAmount,
+        status: 'pending' as SubOrderStatus,
+        createdAt: new Date().toISOString()
+      };
+    });
+
+    // 3. Generate Commission Escrow Ledger (7-Day Return Window Hold)
+    const generatedLedgers: CommissionLedger[] = generatedSellerOrders.map(so => ({
+      id: `comm-${Date.now()}-${so.id}`,
+      sellerOrderId: so.id,
+      sellerId: so.sellerId,
+      sellerStoreName: so.sellerStoreName,
+      subtotal: so.subtotalAmount,
+      commissionRate: 0.05,
+      platformFee: so.commissionAmount,
+      sellerPayoutAmount: so.sellerNetAmount,
+      status: 'held_escrow',
+      createdAt: new Date().toISOString()
+    }));
+
     const newOrder: Order = {
       id: orderId,
       userId,
-      items: cart.map(item => ({
-        productId: item.product.id,
-        productName: item.product.name,
-        productImage: item.product.image,
-        price: item.product.price,
-        quantity: item.quantity
-      })),
+      items: cart.map(item => {
+        const sId = item.product.sellerId || 'seller-mesam-direct';
+        const matchingSub = generatedSellerOrders.find(so => so.sellerId === sId);
+        return {
+          productId: item.product.id,
+          productName: item.product.name,
+          productImage: item.product.image,
+          price: item.product.price,
+          quantity: item.quantity,
+          sellerId: sId,
+          sellerName: matchingSub?.sellerStoreName || item.product.sellerName || 'Mesam Enterprises Direct',
+          sellerOrderId: matchingSub?.id,
+          commissionRate: 0.05,
+          commissionAmount: Number((item.product.price * item.quantity * 0.05).toFixed(2))
+        };
+      }),
       totalAmount: Number(finalTotal.toFixed(2)),
-      shippingFee,
+      shippingFee: totalShippingFee,
       discountAmount: promoDiscount,
       status: 'Pending',
       paymentMethod,
@@ -525,7 +694,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       createdAt: new Date().toISOString(),
       trackingNumber: `TCS-${Math.floor(10000000 + Math.random() * 90000000)}PK`,
       estimatedDelivery: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-      statusHistory: initialHistory
+      statusHistory: initialHistory,
+      sellerOrders: generatedSellerOrders
     };
 
     // If Supabase is active, persist to PostgreSQL
@@ -558,11 +728,46 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           product_name: item.productName,
           product_image: item.productImage,
           price: item.price,
-          quantity: item.quantity
+          quantity: item.quantity,
+          seller_id: item.sellerId,
+          seller_name: item.sellerName,
+          seller_order_id: item.sellerOrderId,
+          commission_rate: item.commissionRate,
+          commission_amount: item.commissionAmount
         }));
         await supabase.from('order_items').insert(dbItems);
 
-        // If manual transfer submitted, insert payment record
+        // Insert seller sub-orders
+        for (const so of generatedSellerOrders) {
+          await supabase.from('seller_orders').insert({
+            id: so.id,
+            parent_order_id: so.parentOrderId,
+            seller_id: so.sellerId,
+            seller_store_name: so.sellerStoreName,
+            dispatch_city: so.dispatchCity,
+            subtotal_amount: so.subtotalAmount,
+            shipping_fee: so.shippingFee,
+            commission_rate: so.commissionRate,
+            commission_amount: so.commissionAmount,
+            seller_net_amount: so.sellerNetAmount,
+            status: so.status
+          });
+        }
+
+        // Insert commission ledgers
+        for (const cl of generatedLedgers) {
+          await supabase.from('commission_ledgers').insert({
+            seller_order_id: cl.sellerOrderId,
+            seller_id: cl.sellerId,
+            seller_store_name: cl.sellerStoreName,
+            subtotal: cl.subtotal,
+            commission_rate: cl.commissionRate,
+            platform_fee: cl.platformFee,
+            seller_payout_amount: cl.sellerPayoutAmount,
+            status: cl.status
+          });
+        }
+
         if (paymentRecord) {
           await supabase.from('payment_records').insert({
             order_id: newOrder.id,
@@ -576,17 +781,266 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           });
         }
       } catch (err) {
-        console.warn('Supabase order insert fallback:', err);
+        console.warn('Supabase multi-vendor order insert fallback:', err);
       }
     }
 
     setOrders(prev => [newOrder, ...prev]);
+    setSellerOrders(prev => [...generatedSellerOrders, ...prev]);
+    setCommissionLedgers(prev => [...generatedLedgers, ...prev]);
     clearCart();
     setIsCheckoutModalOpen(false);
     setActiveTrackingOrderId(newOrder.id);
     setActiveTab('tracking');
 
     return newOrder;
+  };
+
+  // Vendor KYC Application
+  const applyForSeller = async (data: Omit<SellerProfile, 'id' | 'status' | 'rating' | 'totalCompletedOrders' | 'createdAt'>): Promise<{ success: boolean; message: string }> => {
+    const sellerId = currentUser?.id || `seller-${Date.now()}`;
+    const newSellerProfile: SellerProfile = {
+      ...data,
+      id: sellerId,
+      status: 'pending_approval',
+      rating: 5.0,
+      totalCompletedOrders: 0,
+      createdAt: new Date().toISOString()
+    };
+
+    setSellers(prev => [newSellerProfile, ...prev]);
+    if (currentUser) {
+      setCurrentUser(prev => prev ? {
+        ...prev,
+        role: 'seller',
+        isSeller: true,
+        sellerProfile: newSellerProfile
+      } : null);
+    }
+
+    if (supabase) {
+      try {
+        await supabase.from('seller_profiles').insert({
+          id: sellerId,
+          store_name: newSellerProfile.storeName,
+          store_slug: newSellerProfile.storeSlug,
+          store_phone: newSellerProfile.storePhone,
+          support_email: newSellerProfile.supportEmail,
+          city: newSellerProfile.city,
+          dispatch_address: newSellerProfile.dispatchAddress,
+          cnic_number: newSellerProfile.cnicNumber,
+          bank_name: newSellerProfile.bankName,
+          bank_account_title: newSellerProfile.bankAccountTitle,
+          bank_iban: newSellerProfile.bankIban,
+          status: 'pending_approval'
+        });
+      } catch (err) {
+        console.warn('Supabase seller profile insert fallback:', err);
+      }
+    }
+
+    setIsSellerModalOpen(false);
+    setActiveTab('seller-portal');
+    return { 
+      success: true, 
+      message: 'Seller application submitted! Our administrator is verifying your CNIC and bank details.' 
+    };
+  };
+
+  // Seller Updates Sub-Order Status & Courier Tracking
+  const updateSubOrderStatus = async (
+    subOrderId: string, 
+    status: SubOrderStatus, 
+    courierName?: string, 
+    trackingNumber?: string
+  ): Promise<{ success: boolean; message: string }> => {
+    const now = new Date().toISOString();
+    // Escrow clearance: 7 days post-delivery
+    const escrowDate = status === 'delivered' ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() : undefined;
+
+    setSellerOrders(prev => prev.map(so => {
+      if (so.id === subOrderId) {
+        return {
+          ...so,
+          status,
+          courierName: courierName || so.courierName,
+          trackingNumber: trackingNumber || so.trackingNumber,
+          dispatchedAt: status === 'shipped' ? now : so.dispatchedAt,
+          deliveredAt: status === 'delivered' ? now : so.deliveredAt,
+          escrowReleaseDate: escrowDate || so.escrowReleaseDate,
+          updatedAt: now
+        };
+      }
+      return so;
+    }));
+
+    // Sync sub-order change back into parent order
+    setOrders(prev => prev.map(ord => {
+      if (ord.sellerOrders?.some(so => so.id === subOrderId)) {
+        const updatedSubs = ord.sellerOrders.map(so => {
+          if (so.id === subOrderId) {
+            return {
+              ...so,
+              status,
+              courierName: courierName || so.courierName,
+              trackingNumber: trackingNumber || so.trackingNumber,
+              dispatchedAt: status === 'shipped' ? now : so.dispatchedAt,
+              deliveredAt: status === 'delivered' ? now : so.deliveredAt,
+              escrowReleaseDate: escrowDate || so.escrowReleaseDate,
+              updatedAt: now
+            };
+          }
+          return so;
+        });
+
+        // If all sub-orders are delivered, flip parent order to Delivered
+        const allDelivered = updatedSubs.every(so => so.status === 'delivered');
+        const anyShipped = updatedSubs.some(so => so.status === 'shipped' || so.status === 'delivered');
+
+        return {
+          ...ord,
+          status: allDelivered ? 'Delivered' : anyShipped ? 'Shipped' : ord.status,
+          sellerOrders: updatedSubs
+        };
+      }
+      return ord;
+    }));
+
+    // If delivered, update commission ledger availability date
+    if (status === 'delivered' && escrowDate) {
+      setCommissionLedgers(prev => prev.map(cl => {
+        if (cl.sellerOrderId === subOrderId) {
+          return {
+            ...cl,
+            availableAt: escrowDate
+          };
+        }
+        return cl;
+      }));
+    }
+
+    if (supabase) {
+      try {
+        await supabase.from('seller_orders').update({
+          status,
+          courier_name: courierName || undefined,
+          tracking_number: trackingNumber || undefined,
+          dispatched_at: status === 'shipped' ? now : undefined,
+          delivered_at: status === 'delivered' ? now : undefined,
+          escrow_release_date: escrowDate || undefined,
+          updated_at: now
+        }).eq('id', subOrderId);
+      } catch (err) {
+        console.warn('Supabase sub-order update fallback:', err);
+      }
+    }
+
+    return { success: true, message: `Sub-order ${subOrderId} status updated to ${status}.` };
+  };
+
+  // Admin Approves Seller Application
+  const approveSellerKYC = async (sellerId: string): Promise<{ success: boolean }> => {
+    setSellers(prev => prev.map(s => s.id === sellerId ? { ...s, status: 'approved' } : s));
+    if (supabase) {
+      supabase.from('seller_profiles').update({ status: 'approved' }).eq('id', sellerId).then();
+    }
+    return { success: true };
+  };
+
+  // Admin Rejects Seller Application
+  const rejectSellerKYC = async (sellerId: string, reason: string): Promise<{ success: boolean }> => {
+    setSellers(prev => prev.map(s => s.id === sellerId ? { ...s, status: 'rejected', rejectionReason: reason } : s));
+    if (supabase) {
+      supabase.from('seller_profiles').update({ status: 'rejected', rejection_reason: reason }).eq('id', sellerId).then();
+    }
+    return { success: true };
+  };
+
+  // Admin Records 1Link / IBFT Payout to Seller
+  const recordSellerPayout = async (sellerId: string, amount: number, ibftReference: string, notes?: string): Promise<{ success: boolean }> => {
+    const seller = sellers.find(s => s.id === sellerId);
+    if (!seller) return { success: false };
+
+    const newPayout: SellerPayout = {
+      id: `payout-${Date.now()}`,
+      sellerId,
+      sellerStoreName: seller.storeName,
+      amount,
+      bankName: seller.bankName,
+      bankAccountTitle: seller.bankAccountTitle,
+      bankIban: seller.bankIban,
+      ibftReference,
+      processedAt: new Date().toISOString(),
+      notes: notes || 'Settlement via 1Link IBFT'
+    };
+
+    setSellerPayouts(prev => [newPayout, ...prev]);
+
+    // Mark matched available ledgers as settled_paid
+    setCommissionLedgers(prev => prev.map(cl => {
+      if (cl.sellerId === sellerId && cl.status === 'available_for_payout') {
+        return {
+          ...cl,
+          status: 'settled_paid',
+          settledAt: new Date().toISOString(),
+          payoutReference: ibftReference
+        };
+      }
+      return cl;
+    }));
+
+    if (supabase) {
+      supabase.from('seller_payouts').insert({
+        seller_id: sellerId,
+        seller_store_name: seller.storeName,
+        amount,
+        bank_name: seller.bankName,
+        bank_account_title: seller.bankAccountTitle,
+        bank_iban: seller.bankIban,
+        ibft_reference: ibftReference,
+        notes: notes || 'Settlement via 1Link IBFT'
+      }).then();
+    }
+
+    return { success: true };
+  };
+
+  // Auto-mature escrow ledgers where 7 days have passed post-delivery
+  const matureEscrowLedgers = () => {
+    const now = new Date();
+    setCommissionLedgers(prev => prev.map(cl => {
+      if (cl.status === 'held_escrow' && cl.availableAt && new Date(cl.availableAt) <= now) {
+        return {
+          ...cl,
+          status: 'available_for_payout'
+        };
+      }
+      return cl;
+    }));
+  };
+
+  // Quick switch role for testing
+  const switchUserRole = (role: UserRole) => {
+    setCurrentUser(prev => {
+      if (!prev) return null;
+      return {
+        ...prev,
+        role,
+        isAdmin: role === 'admin',
+        isSeller: role === 'seller',
+        sellerProfile: role === 'seller' ? (prev.sellerProfile || sellers[0]) : prev.sellerProfile
+      };
+    });
+    if (role === 'admin') {
+      setIsAdminMode(true);
+      setActiveTab('admin');
+    } else if (role === 'seller') {
+      setIsAdminMode(false);
+      setActiveTab('seller-portal');
+    } else {
+      setIsAdminMode(false);
+      setActiveTab('store');
+    }
   };
 
   // Submit manual payment transaction reference (TRX ID)
@@ -866,10 +1320,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         isCartDrawerOpen,
         isCheckoutModalOpen,
         isAuthModalOpen,
+        isSellerModalOpen,
         activeTrackingOrderId,
         cartTotal,
         cartItemCount,
         isSupabaseActive,
+        sellers,
+        sellerOrders,
+        commissionLedgers,
+        sellerPayouts,
+        currentSellerProfile,
         setActiveTab,
         setIsAdminMode,
         setSearchQuery,
@@ -879,12 +1339,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setIsCartDrawerOpen,
         setIsCheckoutModalOpen,
         setIsAuthModalOpen,
+        setIsSellerModalOpen,
         setActiveTrackingOrderId,
         signIn,
         signUp,
         signOut,
         resetPassword,
         updateUserProfile,
+        switchUserRole,
+        applyForSeller,
+        updateSubOrderStatus,
+        approveSellerKYC,
+        rejectSellerKYC,
+        recordSellerPayout,
+        matureEscrowLedgers,
         addToCart,
         updateCartQuantity,
         removeFromCart,

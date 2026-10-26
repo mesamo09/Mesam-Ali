@@ -359,6 +359,56 @@ export const OrderTrackingView: React.FC = () => {
             </div>
           )}
 
+          {/* Multi-Vendor Independent Dispatched Parcels */}
+          {currentOrder.sellerOrders && currentOrder.sellerOrders.length > 0 && (
+            <div className="bg-neutral-900/90 border border-neutral-800 rounded-xl p-5 space-y-4 shadow-xl">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-mono font-semibold text-neutral-300 uppercase tracking-wider flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-cyan-400" />
+                  <span>Independent Vendor Parcels ({currentOrder.sellerOrders.length})</span>
+                </h4>
+                <span className="text-[11px] text-neutral-400">
+                  Each vendor packs & ships directly from their warehouse
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {currentOrder.sellerOrders.map((so, idx) => (
+                  <div key={so.id} className="p-4 rounded-xl bg-neutral-950 border border-neutral-800 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-mono text-cyan-400 font-bold">{so.id}</span>
+                        <span className="text-xs font-semibold text-white truncate max-w-[140px]">{so.sellerStoreName}</span>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-medium capitalize ${
+                        so.status === 'delivered' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' :
+                        so.status === 'shipped' ? 'bg-cyan-950 text-cyan-400 border border-cyan-800' :
+                        'bg-amber-950 text-amber-400 border border-amber-800'
+                      }`}>
+                        {so.status}
+                      </span>
+                    </div>
+
+                    <div className="text-xs text-neutral-400 space-y-1">
+                      <p>Dispatch Location: <span className="text-neutral-200">{so.dispatchCity}</span></p>
+                      <p>Courier: <span className="text-white font-medium">{so.courierName || 'Pending Courier Pickup'}</span></p>
+                      {so.trackingNumber && (
+                        <p className="font-mono text-cyan-400 text-[11px] bg-neutral-900 px-2 py-1 rounded inline-block">
+                          Tracking: {so.trackingNumber}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-neutral-800/80 text-[11px] text-neutral-400">
+                      <span>{so.items.length} item(s) · Parcel Subtotal: </span>
+                      <span className="font-mono text-white">Rs. {so.subtotalAmount.toLocaleString()}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Details Grid: Order Items & Delivery Destination */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
             

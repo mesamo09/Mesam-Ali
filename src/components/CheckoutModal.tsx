@@ -49,7 +49,10 @@ export const CheckoutModal: React.FC = () => {
 
   if (!isCheckoutModalOpen) return null;
 
-  const shippingFee = cartTotal > 99 ? 0 : 9.99;
+  const uniqueVendors = Array.from(new Set(cart.map(i => i.product.sellerId || 'seller-mesam-direct')));
+  // User Confirmed Decision: Per-seller shipping fee for each dispatched parcel (Rs. 250 per parcel)
+  const perSellerShipping = 250;
+  const shippingFee = cart.length === 0 ? 0 : uniqueVendors.length * perSellerShipping;
   const grandTotal = cartTotal + shippingFee;
 
   const copyToClipboard = (text: string, label: string) => {
@@ -547,13 +550,13 @@ export const CheckoutModal: React.FC = () => {
           {/* Order Summary & Submit */}
           <div className="p-4 bg-neutral-950 rounded-xl border border-neutral-800 space-y-2 text-xs">
             <div className="flex justify-between text-neutral-400">
-              <span>Items Total ({cart.reduce((s, i) => s + i.quantity, 0)})</span>
+              <span>Items Total ({cart.reduce((s, i) => s + i.quantity, 0)} items)</span>
               <span className="font-mono text-white tabular-nums">${cartTotal.toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-neutral-400">
-              <span>Shipping Fee</span>
+              <span>Courier Delivery Charges ({uniqueVendors.length} {uniqueVendors.length === 1 ? 'vendor parcel' : 'vendor parcels'})</span>
               <span className="font-mono text-white tabular-nums">
-                {shippingFee === 0 ? <span className="text-emerald-400 font-semibold">FREE</span> : `$${shippingFee.toFixed(2)}`}
+                ${shippingFee.toFixed(2)}
               </span>
             </div>
             <div className="flex justify-between text-sm font-bold text-white pt-2 border-t border-neutral-800">
@@ -562,6 +565,9 @@ export const CheckoutModal: React.FC = () => {
                 ${grandTotal.toFixed(2)}
               </span>
             </div>
+            <p className="text-[10px] text-neutral-500 pt-1">
+              Multi-vendor guarantee: Each seller fulfills directly from their city hub with a 7-day return inspection window.
+            </p>
           </div>
 
           <button

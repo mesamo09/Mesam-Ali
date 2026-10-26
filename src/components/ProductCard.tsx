@@ -120,6 +120,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           <h3 className="text-sm font-semibold text-white line-clamp-2 leading-snug group-hover:text-cyan-300 transition-colors">
             {product.name}
           </h3>
+
+          {/* Multi-Vendor Seller Attribution */}
+          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-neutral-400">
+            <span className="text-neutral-300 truncate">Sold by {product.sellerName || 'Mesam Enterprises Direct'}</span>
+            <span aria-hidden="true">·</span>
+            <span className="text-neutral-500 shrink-0">{product.dispatchCity || 'Lahore'}</span>
+          </div>
         </div>
 
         {/* Pricing and Action */}

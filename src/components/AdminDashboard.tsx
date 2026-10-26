@@ -24,7 +24,10 @@ import {
   XCircle,
   ShieldAlert,
   Database,
-  ExternalLink
+  ExternalLink,
+  Store,
+  Clock,
+  Send
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
@@ -33,6 +36,13 @@ export const AdminDashboard: React.FC = () => {
     categories, 
     orders, 
     currentUser,
+    sellers,
+    commissionLedgers,
+    sellerPayouts,
+    approveSellerKYC,
+    rejectSellerKYC,
+    recordSellerPayout,
+    matureEscrowLedgers,
     addProduct, 
     editProduct, 
     deleteProduct, 
@@ -48,10 +58,17 @@ export const AdminDashboard: React.FC = () => {
     isSupabaseActive
   } = useStore();
 
-  const [adminTab, setAdminTab] = useState<'overview' | 'orders' | 'payments' | 'products' | 'inventory' | 'categories' | 'customers'>('overview');
+  const [adminTab, setAdminTab] = useState<'overview' | 'orders' | 'payments' | 'products' | 'inventory' | 'categories' | 'customers' | 'sellers' | 'commissions' | 'payouts'>('overview');
   const [productSearch, setProductSearch] = useState('');
   const [orderFilter, setOrderFilter] = useState<string>('all');
   const [rejectReasonMap, setRejectReasonMap] = useState<Record<string, string>>({});
+  
+  // Payout submission state
+  const [selectedPayoutSellerId, setSelectedPayoutSellerId] = useState<string>('');
+  const [payoutAmountInput, setPayoutAmountInput] = useState<string>('');
+  const [payoutIbftInput, setPayoutIbftInput] = useState<string>('');
+  const [payoutNotesInput, setPayoutNotesInput] = useState<string>('Bi-monthly cleared sales settlement');
+  const [payoutSuccessMessage, setPayoutSuccessMessage] = useState<string | null>(null);
 
   // Modal states for Product Add/Edit
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -82,6 +99,18 @@ export const AdminDashboard: React.FC = () => {
   const pendingPaymentApprovals = orders.filter(o => 
     o.paymentStatus === 'Pending Verification' && o.paymentMethod !== 'Cash on Delivery (COD)'
   );
+
+  // Multi-vendor marketplace metrics
+  const pendingSellersCount = sellers.filter(s => s.status === 'pending_approval').length;
+  const totalMarketplaceGMV = commissionLedgers.reduce((acc, curr) => acc + curr.subtotal, 0);
+  const totalPlatformComm = commissionLedgers.reduce((acc, curr) => acc + curr.platformFee, 0);
+  const totalEscrowHeld = commissionLedgers
+    .filter(cl => cl.status === 'held_escrow')
+    .reduce((acc, curr) => acc + curr.sellerPayoutAmount, 0);
+  const totalAvailablePayouts = commissionLedgers
+    .filter(cl => cl.status === 'available_for_payout')
+    .reduce((acc, curr) => acc + curr.sellerPayoutAmount, 0);
+  const totalSettledDisbursements = sellerPayouts.reduce((acc, curr) => acc + curr.amount, 0);
 
   // Authorization Guard: Require Admin Role
   if (!currentUser?.isAdmin) {
@@ -289,6 +318,14 @@ export const AdminDashboard: React.FC = () => {
       <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-neutral-800 text-xs">
         {[
           { id: 'overview', label: 'Overview & Reports', icon: TrendingUp },
+          { 
+            id: 'sellers', 
+            label: `Seller KYC Approvals (${pendingSellersCount})`, 
+            icon: Store,
+            badge: pendingSellersCount > 0 ? pendingSellersCount : undefined
+          },
+          { id: 'commissions', label: '5% Commission & Escrow', icon: DollarSign },
+          { id: 'payouts', label: 'Disburse Payouts (IBFT)', icon: Send },
           { id: 'orders', label: `Orders (${orders.length})`, icon: ShoppingBag },
           { 
             id: 'payments', 
@@ -446,6 +483,352 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: SELLER KYC APPROVALS */}
+      {adminTab === 'sellers' && (
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <Store className="w-5 h-5 text-amber-400" />
+                <span>Seller KYC Verification & Onboarding Pipeline</span>
+              </h3>
+              <p className="text-xs text-neutral-400">
+                Verify Pakistani CNIC, mobile contact, and Bank IBAN before approving independent vendors to list automotive accessories.
+              </p>
+            </div>
+            <span className="text-xs font-mono text-neutral-400 bg-neutral-900 px-3 py-1.5 rounded-lg border border-neutral-800">
+              {sellers.length} Total Registered Vendors · {pendingSellersCount} Pending KYC
+            </span>
+          </div>
+
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden shadow-xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-neutral-800 bg-neutral-950/80 text-neutral-400 font-medium">
+                    <th className="py-3.5 px-4">Store & Location</th>
+                    <th className="py-3.5 px-4">Owner CNIC & Phone</th>
+                    <th className="py-3.5 px-4">Bank Settlement Account</th>
+                    <th className="py-3.5 px-4">Fulfillment City</th>
+                    <th className="py-3.5 px-4">Status</th>
+                    <th className="py-3.5 px-4 text-right">Verification Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-800/60">
+                  {sellers.map(s => (
+                    <tr key={s.id} className="hover:bg-neutral-800/30 transition-colors">
+                      <td className="py-4 px-4">
+                        <div className="font-semibold text-white">{s.storeName}</div>
+                        <div className="text-[11px] text-neutral-400 font-mono mt-0.5">{s.supportEmail}</div>
+                      </td>
+                      <td className="py-4 px-4 font-mono">
+                        <div className="text-white font-medium">{s.cnicNumber}</div>
+                        <div className="text-neutral-400 text-[11px]">{s.storePhone}</div>
+                      </td>
+                      <td className="py-4 px-4">
+                        <div className="text-neutral-200 font-medium">{s.bankName}</div>
+                        <div className="text-[11px] text-neutral-400 font-mono">Title: {s.bankAccountTitle}</div>
+                        <div className="text-[10px] text-emerald-400 font-mono mt-0.5 tracking-wider">{s.bankIban}</div>
+                      </td>
+                      <td className="py-4 px-4">
+                        <span className="text-neutral-300 font-medium">{s.city}</span>
+                        <div className="text-[10px] text-neutral-500 truncate max-w-[150px]">{s.dispatchAddress}</div>
+                      </td>
+                      <td className="py-4 px-4">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-medium capitalize ${
+                          s.status === 'approved' ? 'bg-emerald-950/70 text-emerald-400 border border-emerald-800' :
+                          s.status === 'rejected' ? 'bg-rose-950/70 text-rose-400 border border-rose-800' :
+                          'bg-amber-950/70 text-amber-400 border border-amber-800'
+                        }`}>
+                          {s.status.replace(/_/g, ' ')}
+                        </span>
+                      </td>
+                      <td className="py-4 px-4 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          {s.status !== 'approved' && (
+                            <button
+                              onClick={() => approveSellerKYC(s.id)}
+                              className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                              title="Approve seller store"
+                            >
+                              Approve Store
+                            </button>
+                          )}
+                          {s.status !== 'rejected' && (
+                            <button
+                              onClick={() => rejectSellerKYC(s.id, 'CNIC / Bank details verification incomplete')}
+                              className="px-2.5 py-1 rounded bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-300 text-[11px] transition-colors cursor-pointer"
+                              title="Reject application"
+                            >
+                              Reject
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: 5% COMMISSION & ESCROW LEDGER */}
+      {adminTab === 'commissions' && (
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <DollarSign className="w-5 h-5 text-emerald-400" />
+                <span>Mesam Enterprises 5% Marketplace Revenue & Escrow</span>
+              </h3>
+              <p className="text-xs text-neutral-400">
+                Automated 5% commission calculation, return window hold (7 days post-delivery), and seller liabilities.
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                matureEscrowLedgers();
+                alert('Checked delivered orders. Matured escrow balances have been released for payout!');
+              }}
+              className="px-4 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-xs font-semibold text-cyan-400 flex items-center gap-1.5 cursor-pointer self-start"
+            >
+              <Clock className="w-4 h-4" />
+              <span>Mature Escrows (Check &gt; 7 Days)</span>
+            </button>
+          </div>
+
+          {/* Metric Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-4 rounded-xl bg-neutral-900 border border-neutral-800">
+              <span className="text-[11px] font-mono text-neutral-400 block mb-1">TOTAL MARKETPLACE GMV</span>
+              <p className="text-2xl font-bold font-mono text-white tabular-nums">
+                Rs. {totalMarketplaceGMV.toLocaleString()}
+              </p>
+              <span className="text-[10px] text-neutral-500 mt-0.5 block">Total customer product volume</span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-neutral-900 border border-neutral-800">
+              <span className="text-[11px] font-mono text-emerald-400 block mb-1">MESAM 5% PLATFORM REVENUE</span>
+              <p className="text-2xl font-bold font-mono text-emerald-400 tabular-nums">
+                Rs. {totalPlatformComm.toLocaleString()}
+              </p>
+              <span className="text-[10px] text-neutral-500 mt-0.5 block">Earned on completed sales</span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-neutral-900 border border-neutral-800">
+              <span className="text-[11px] font-mono text-purple-400 block mb-1">HELD IN 7-DAY ESCROW</span>
+              <p className="text-2xl font-bold font-mono text-purple-300 tabular-nums">
+                Rs. {totalEscrowHeld.toLocaleString()}
+              </p>
+              <span className="text-[10px] text-neutral-500 mt-0.5 block">Awaiting return window expiry</span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-neutral-900 border border-neutral-800">
+              <span className="text-[11px] font-mono text-cyan-400 block mb-1">CLEARED PAYOUT LIABILITIES</span>
+              <p className="text-2xl font-bold font-mono text-cyan-400 tabular-nums">
+                Rs. {totalAvailablePayouts.toLocaleString()}
+              </p>
+              <span className="text-[10px] text-neutral-500 mt-0.5 block">Ready for 1Link IBFT transfer</span>
+            </div>
+          </div>
+
+          {/* Ledger Table */}
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden shadow-xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-neutral-800 bg-neutral-950/80 text-neutral-400 font-medium">
+                    <th className="py-3.5 px-4">Sub-Order</th>
+                    <th className="py-3.5 px-4">Fulfilling Seller</th>
+                    <th className="py-3.5 px-4">Gross Subtotal</th>
+                    <th className="py-3.5 px-4">Mesam 5% Fee</th>
+                    <th className="py-3.5 px-4">Seller Net Credit</th>
+                    <th className="py-3.5 px-4">Escrow Status</th>
+                    <th className="py-3.5 px-4">Maturation / Payout Ref</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-800/60">
+                  {commissionLedgers.map(cl => (
+                    <tr key={cl.id} className="hover:bg-neutral-800/30 transition-colors">
+                      <td className="py-3 px-4 font-mono text-cyan-400 font-medium">{cl.sellerOrderId}</td>
+                      <td className="py-3 px-4 text-white font-medium">{cl.sellerStoreName}</td>
+                      <td className="py-3 px-4 font-mono text-white">Rs. {cl.subtotal.toLocaleString()}</td>
+                      <td className="py-3 px-4 font-mono text-emerald-400 font-semibold">+Rs. {cl.platformFee.toFixed(2)}</td>
+                      <td className="py-3 px-4 font-mono text-neutral-200">Rs. {cl.sellerPayoutAmount.toLocaleString()}</td>
+                      <td className="py-3 px-4">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-medium capitalize ${
+                          cl.status === 'settled_paid' ? 'bg-emerald-950/70 text-emerald-400 border border-emerald-800' :
+                          cl.status === 'available_for_payout' ? 'bg-cyan-950/70 text-cyan-400 border border-cyan-800' :
+                          'bg-purple-950/70 text-purple-400 border border-purple-800'
+                        }`}>
+                          {cl.status.replace(/_/g, ' ')}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-neutral-400 font-mono text-[11px]">
+                        {cl.status === 'settled_paid' && cl.payoutReference ? (
+                          <span className="text-emerald-400">Ref: {cl.payoutReference}</span>
+                        ) : cl.availableAt ? (
+                          new Date(cl.availableAt).toLocaleDateString()
+                        ) : (
+                          'Delivery Pending'
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: DISBURSE PAYOUTS (1LINK IBFT) */}
+      {adminTab === 'payouts' && (
+        <div className="space-y-6">
+          <div>
+            <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <Send className="w-5 h-5 text-cyan-400" />
+              <span>Disburse Seller Settlements via 1Link Bank IBFT</span>
+            </h3>
+            <p className="text-xs text-neutral-400">
+              Issue cleared funds to vendor bank accounts and record the banking transaction reference number.
+            </p>
+          </div>
+
+          {payoutSuccessMessage && (
+            <div className="p-3.5 rounded-lg bg-emerald-950/70 border border-emerald-800 text-emerald-300 text-xs flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{payoutSuccessMessage}</span>
+            </div>
+          )}
+
+          {/* Form to Disburse Payout */}
+          <div className="p-6 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-4">
+            <h4 className="text-xs font-semibold text-neutral-300 uppercase tracking-wider font-mono">
+              Execute New Vendor Settlement
+            </h4>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-neutral-400 mb-1">Select Vendor *</label>
+                <select
+                  value={selectedPayoutSellerId}
+                  onChange={(e) => setSelectedPayoutSellerId(e.target.value)}
+                  className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                >
+                  <option value="">-- Choose Approved Seller --</option>
+                  {sellers.filter(s => s.status === 'approved').map(s => {
+                    const clearedAmt = commissionLedgers
+                      .filter(cl => cl.sellerId === s.id && cl.status === 'available_for_payout')
+                      .reduce((acc, curr) => acc + curr.sellerPayoutAmount, 0);
+                    return (
+                      <option key={s.id} value={s.id}>
+                        {s.storeName} ({s.bankName}) - Cleared: Rs. {clearedAmt.toLocaleString()}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-neutral-400 mb-1">Settlement Amount (Rs.) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  placeholder="e.g. 5400"
+                  value={payoutAmountInput}
+                  onChange={(e) => setPayoutAmountInput(e.target.value)}
+                  className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-neutral-400 mb-1">1Link / Bank IBFT Reference ID *</label>
+                <input
+                  type="text"
+                  placeholder="e.g. 1LINK-IBFT-904812"
+                  value={payoutIbftInput}
+                  onChange={(e) => setPayoutIbftInput(e.target.value)}
+                  className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-cyan-400 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-neutral-400 mb-1">Disbursement Notes</label>
+                <input
+                  type="text"
+                  value={payoutNotesInput}
+                  onChange={(e) => setPayoutNotesInput(e.target.value)}
+                  className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!selectedPayoutSellerId || !payoutAmountInput || !payoutIbftInput.trim()) {
+                    alert('Please select a vendor and fill the amount & IBFT reference.');
+                    return;
+                  }
+                  await recordSellerPayout(selectedPayoutSellerId, parseFloat(payoutAmountInput), payoutIbftInput.trim(), payoutNotesInput);
+                  setPayoutSuccessMessage(`Successfully disbursed Rs. ${payoutAmountInput} to seller. Recorded with IBFT reference ${payoutIbftInput}.`);
+                  setPayoutAmountInput('');
+                  setPayoutIbftInput('');
+                  setTimeout(() => setPayoutSuccessMessage(null), 4000);
+                }}
+                className="px-6 py-2.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold transition-colors cursor-pointer"
+              >
+                Confirm & Record IBFT Settlement
+              </button>
+            </div>
+          </div>
+
+          {/* Past Settlements List */}
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden shadow-xl">
+            <div className="p-4 border-b border-neutral-800">
+              <h4 className="text-xs font-mono font-semibold text-neutral-300 uppercase tracking-wider">
+                Historical Bank Transfer Receipts
+              </h4>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-neutral-800 bg-neutral-950/80 text-neutral-400 font-medium">
+                    <th className="py-3 px-4">Date</th>
+                    <th className="py-3 px-4">Vendor Store</th>
+                    <th className="py-3 px-4">Bank & Account Title</th>
+                    <th className="py-3 px-4">IBAN</th>
+                    <th className="py-3 px-4">Amount</th>
+                    <th className="py-3 px-4">IBFT Reference</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-800/60">
+                  {sellerPayouts.map(po => (
+                    <tr key={po.id} className="hover:bg-neutral-800/30 transition-colors">
+                      <td className="py-3 px-4 font-mono text-neutral-400">{new Date(po.processedAt).toLocaleDateString()}</td>
+                      <td className="py-3 px-4 text-white font-medium">{po.sellerStoreName}</td>
+                      <td className="py-3 px-4">
+                        <span className="text-neutral-200">{po.bankName}</span>
+                        <div className="text-[10px] text-neutral-400 font-mono">{po.bankAccountTitle}</div>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-[11px] text-emerald-400">{po.bankIban}</td>
+                      <td className="py-3 px-4 font-mono text-white font-bold">Rs. {po.amount.toLocaleString()}</td>
+                      <td className="py-3 px-4 font-mono text-cyan-400 bg-neutral-950 px-2 py-0.5 rounded border border-neutral-800">
+                        {po.ibftReference}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

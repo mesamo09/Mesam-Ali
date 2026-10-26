@@ -14,7 +14,8 @@ import {
   LogOut, 
   ShieldCheck, 
   CreditCard,
-  AlertCircle
+  AlertCircle,
+  Store
 } from 'lucide-react';
 
 export const CustomerAccountView: React.FC = () => {
@@ -25,8 +26,11 @@ export const CustomerAccountView: React.FC = () => {
     setActiveTrackingOrderId, 
     setActiveTab, 
     setIsAuthModalOpen,
-    signOut 
+    signOut,
+    currentSellerProfile,
+    setIsSellerModalOpen
   } = useStore();
+
 
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState({
@@ -253,6 +257,55 @@ export const CustomerAccountView: React.FC = () => {
               </div>
             </form>
           )}
+
+          {/* Seller Marketplace Status / Onboarding */}
+          <div className="p-3.5 bg-neutral-950 rounded-xl border border-neutral-800 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-white flex items-center gap-1.5">
+                <Store className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Seller Account</span>
+              </span>
+              {currentSellerProfile ? (
+                <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
+                  currentSellerProfile.status === 'approved'
+                    ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                    : currentSellerProfile.status === 'pending_approval'
+                    ? 'bg-amber-950 text-amber-300 border border-amber-800'
+                    : 'bg-rose-950 text-rose-300 border border-rose-800'
+                }`}>
+                  {currentSellerProfile.status.replace('_', ' ').toUpperCase()}
+                </span>
+              ) : (
+                <span className="text-[10px] text-neutral-400 font-mono">5% Comm</span>
+              )}
+            </div>
+
+            {currentSellerProfile ? (
+              <div className="space-y-2">
+                <p className="text-[11px] text-neutral-400">
+                  Store: <span className="text-white font-medium">{currentSellerProfile.storeName}</span> ({currentSellerProfile.city})
+                </p>
+                <button
+                  onClick={() => setActiveTab('seller-portal')}
+                  className="w-full py-1.5 bg-neutral-900 hover:bg-neutral-800 text-emerald-400 border border-emerald-900/60 rounded text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Go to Seller Dashboard →
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-[11px] text-neutral-400">
+                  Sell car accessories across Pakistan. Direct dispatch with 7-day escrow protection.
+                </p>
+                <button
+                  onClick={() => setIsSellerModalOpen(true)}
+                  className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-500 text-neutral-950 font-bold rounded text-xs transition-colors cursor-pointer"
+                >
+                  Apply to Sell on Mesam
+                </button>
+              </div>
+            )}
+          </div>
 
           {/* Academic project note */}
           <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 text-[11px] text-neutral-400">
