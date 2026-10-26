@@ -16,6 +16,7 @@ import {
   INITIAL_ORDERS, 
   INITIAL_USER 
 } from '../data/initialData';
+import { resolveImage } from '../assets/images';
 
 interface VehicleSelection {
   make: string;
@@ -83,7 +84,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [products, setProducts] = useState<Product[]>(() => {
     const saved = localStorage.getItem('mesam_products');
     if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
+      try { 
+        const parsed: Product[] = JSON.parse(saved);
+        // Ensure all product image URLs are resolved to Vite-bundled assets
+        return parsed.map(p => ({
+          ...p,
+          image: resolveImage(p.image)
+        }));
+      } catch (e) { 
+        console.error(e); 
+      }
     }
     return INITIAL_PRODUCTS;
   });
@@ -101,7 +111,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [cart, setCart] = useState<CartItem[]>(() => {
     const saved = localStorage.getItem('mesam_cart');
     if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
+      try { 
+        const parsed: CartItem[] = JSON.parse(saved);
+        return parsed.map(item => ({
+          ...item,
+          product: {
+            ...item.product,
+            image: resolveImage(item.product.image)
+          }
+        }));
+      } catch (e) { 
+        console.error(e); 
+      }
     }
     return [];
   });
@@ -110,7 +131,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [orders, setOrders] = useState<Order[]>(() => {
     const saved = localStorage.getItem('mesam_orders');
     if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
+      try { 
+        const parsed: Order[] = JSON.parse(saved);
+        return parsed.map(order => ({
+          ...order,
+          items: order.items.map(i => ({
+            ...i,
+            productImage: resolveImage(i.productImage)
+          }))
+        }));
+      } catch (e) { 
+        console.error(e); 
+      }
     }
     return INITIAL_ORDERS;
   });

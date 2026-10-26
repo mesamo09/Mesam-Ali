@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Product } from '../types';
 import { useStore } from '../context/StoreContext';
+import { resolveImage, FALLBACK_IMAGE, onImageErrorFallback } from '../assets/images';
 import { ShoppingBag, Star, Eye, Check, AlertCircle } from 'lucide-react';
 
 interface ProductCardProps {
@@ -41,22 +42,22 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-neutral-950 flex items-center justify-center">
         {!imageError ? (
           <img
-            src={product.image}
+            src={resolveImage(product.image)}
             alt={product.name}
-            onError={() => setImageError(true)}
+            onError={(e) => {
+              onImageErrorFallback(e);
+              setImageError(true);
+            }}
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
           />
         ) : (
-          /* Styled CSS Fallback Container (Zero-Broken-Image Policy) */
-          <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-neutral-900 to-neutral-950 p-4 text-center">
-            <span className="text-cyan-400 font-mono text-xs tracking-wider uppercase mb-1">
-              {product.category.replace('-', ' ')}
-            </span>
-            <span className="text-neutral-400 text-xs font-medium line-clamp-2">
-              {product.name}
-            </span>
-          </div>
+          /* Styled Fallback Image Container */
+          <img
+            src={FALLBACK_IMAGE}
+            alt={product.name}
+            className="w-full h-full object-cover object-center opacity-80"
+          />
         )}
 
         {/* Vehicle Compatibility Tag if vehicle selected */}

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import { OrderStatus } from '../types';
+import { resolveImage, onImageErrorFallback } from '../assets/images';
 import { 
   Search, 
   Package, 
@@ -211,8 +212,9 @@ export const OrderTrackingView: React.FC = () => {
                 {currentOrder.items.map((item, idx) => (
                   <div key={idx} className="pt-3 first:pt-0 flex items-center gap-3">
                     <img
-                      src={item.productImage}
+                      src={resolveImage(item.productImage)}
                       alt={item.productName}
+                      onError={onImageErrorFallback}
                       className="w-14 h-14 rounded-lg object-cover bg-neutral-950 border border-neutral-800 shrink-0"
                       referrerPolicy="no-referrer"
                     />

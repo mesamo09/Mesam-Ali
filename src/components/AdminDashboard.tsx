@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import { Product, OrderStatus, CategoryId } from '../types';
+import { resolveImage, AVAILABLE_IMAGE_OPTIONS, heroCockpitImg, onImageErrorFallback } from '../assets/images';
 import { 
   ShieldCheck, 
   Package, 
@@ -50,7 +51,7 @@ export const AdminDashboard: React.FC = () => {
     price: 49.99,
     originalPrice: 65.00,
     stock: 20,
-    image: '/src/assets/images/hero_automotive_cockpit_1791178237748.jpg',
+    image: heroCockpitImg,
     description: '',
     features: ['Universal ergonomic fit', 'Durable automotive-grade materials', 'Easy 5-minute toolless installation'],
     compatibleVehicles: ['Universal', 'Toyota Corolla', 'Honda Civic']
@@ -74,7 +75,7 @@ export const AdminDashboard: React.FC = () => {
       price: 49.99,
       originalPrice: 65.00,
       stock: 15,
-      image: '/src/assets/images/hero_automotive_cockpit_1791178237748.jpg',
+      image: heroCockpitImg,
       description: 'Engineered for exceptional automotive endurance, seamless vehicle fitment, and elevated interior aesthetics.',
       features: ['Universal modular installation', 'High-heat resistant composite', 'Precision CAD engineered'],
       compatibleVehicles: ['Universal', 'All Vehicles']
@@ -503,8 +504,9 @@ export const AdminDashboard: React.FC = () => {
                     <tr key={p.id} className="hover:bg-neutral-850/50 transition-colors">
                       <td className="p-3.5 flex items-center gap-3">
                         <img
-                          src={p.image}
+                          src={resolveImage(p.image)}
                           alt={p.name}
+                          onError={onImageErrorFallback}
                           className="w-10 h-10 rounded-lg object-cover bg-neutral-950 border border-neutral-800 shrink-0"
                           referrerPolicy="no-referrer"
                         />
@@ -576,8 +578,9 @@ export const AdminDashboard: React.FC = () => {
                 <div key={p.id} className="p-3 bg-neutral-950 rounded-xl border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                   <div className="flex items-center gap-3">
                     <img
-                      src={p.image}
+                      src={resolveImage(p.image)}
                       alt={p.name}
+                      onError={onImageErrorFallback}
                       className="w-12 h-12 rounded-lg object-cover bg-neutral-900 border border-neutral-800 shrink-0"
                       referrerPolicy="no-referrer"
                     />
@@ -824,10 +827,9 @@ export const AdminDashboard: React.FC = () => {
                   onChange={(e) => setProductForm({ ...productForm, image: e.target.value })}
                   className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-2 text-white"
                 >
-                  <option value="/src/assets/images/hero_automotive_cockpit_1791178237748.jpg">Cockpit Interior Asset</option>
-                  <option value="/src/assets/images/product_seat_covers_1791178256017.jpg">Nappa Seat Covers Asset</option>
-                  <option value="/src/assets/images/product_ceramic_kit_1791178271288.jpg">9H Ceramic Coating Asset</option>
-                  <option value="/src/assets/images/product_smart_dashcam_1791178283738.jpg">4K Dashcam & Electronics Asset</option>
+                  {AVAILABLE_IMAGE_OPTIONS.map(opt => (
+                    <option key={opt.value} value={opt.url}>{opt.label}</option>
+                  ))}
                 </select>
               </div>
 

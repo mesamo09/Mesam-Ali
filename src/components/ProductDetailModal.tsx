@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useStore } from '../context/StoreContext';
+import { resolveImage, FALLBACK_IMAGE, onImageErrorFallback } from '../assets/images';
 import { 
   X, 
   ShoppingBag, 
@@ -84,19 +85,21 @@ export const ProductDetailModal: React.FC = () => {
             <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-neutral-900 flex items-center justify-center border border-neutral-800/80">
               {!imageError ? (
                 <img
-                  src={product.image}
+                  src={resolveImage(product.image)}
                   alt={product.name}
-                  onError={() => setImageError(true)}
+                  onError={(e) => {
+                    onImageErrorFallback(e);
+                    setImageError(true);
+                  }}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="p-8 text-center">
-                  <span className="text-cyan-400 font-mono text-sm block mb-2 uppercase">
-                    {product.category}
-                  </span>
-                  <span className="text-white text-sm font-semibold">{product.name}</span>
-                </div>
+                <img
+                  src={FALLBACK_IMAGE}
+                  alt={product.name}
+                  className="w-full h-full object-cover opacity-80"
+                />
               )}
 
               {/* Status overlay */}

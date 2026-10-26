@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useStore } from '../context/StoreContext';
+import { resolveImage, onImageErrorFallback } from '../assets/images';
 import { User, Package, MapPin, Phone, Mail, CheckCircle2, ArrowRight, Clock } from 'lucide-react';
 
 export const CustomerAccountView: React.FC = () => {
@@ -206,8 +207,9 @@ export const CustomerAccountView: React.FC = () => {
                       {order.items.map((item, i) => (
                         <div key={i} className="flex items-center gap-2 text-xs text-neutral-300 bg-neutral-950 px-2 py-1 rounded border border-neutral-800">
                           <img
-                            src={item.productImage}
+                            src={resolveImage(item.productImage)}
                             alt={item.productName}
+                            onError={onImageErrorFallback}
                             className="w-6 h-6 rounded object-cover"
                             referrerPolicy="no-referrer"
                           />

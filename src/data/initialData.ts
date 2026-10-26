@@ -1,4 +1,10 @@
 import { Category, Product, Order, CustomerUser } from '../types';
+import { 
+  heroCockpitImg, 
+  seatCoversImg, 
+  ceramicKitImg, 
+  smartDashcamImg 
+} from '../assets/images';
 
 export const CATEGORIES: Category[] = [
   {
@@ -51,7 +57,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     price: 189.99,
     originalPrice: 229.99,
     stock: 14,
-    image: '/src/assets/images/product_seat_covers_1791178256017.jpg',
+    image: seatCoversImg,
     rating: 4.9,
     reviewCount: 42,
     description: 'Precision-tailored automotive seat covers crafted from breathable perforated Nappa leather. Engineered with built-in ergonomic lumbar support, side airbag compatibility, and quick-snap anchor straps for a snug factory-like fit.',
@@ -79,7 +85,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     price: 64.50,
     originalPrice: 85.00,
     stock: 28,
-    image: '/src/assets/images/product_ceramic_kit_1791178271288.jpg',
+    image: ceramicKitImg,
     rating: 4.8,
     reviewCount: 89,
     description: 'Professional grade 9H liquid quartz nanotech formula offering 36 months of hyper-hydrophobic paint protection. Repels dirt, acid rain, bird droppings, and light micro-scratches with an intense mirror gloss finish.',
@@ -107,7 +113,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     price: 139.00,
     originalPrice: 169.99,
     stock: 19,
-    image: '/src/assets/images/product_smart_dashcam_1791178283738.jpg',
+    image: smartDashcamImg,
     rating: 4.9,
     reviewCount: 64,
     description: 'Equipped with Sony STARVIS 2 sensor recording front 4K HDR and rear 1080p. Features 5GHz Wi-Fi app sync, GPS velocity tracking, emergency G-sensor impact lock, and continuous 24-hour parking surveillance.',
@@ -135,7 +141,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     price: 79.90,
     originalPrice: 99.00,
     stock: 8,
-    image: '/src/assets/images/hero_automotive_cockpit_1791178237748.jpg',
+    image: heroCockpitImg,
     rating: 4.7,
     reviewCount: 38,
     description: 'Heavy duty 7-ply Oxford exterior with soft fleece inner lining that protects vehicle paint against hail, intense sun UV rays, snow, tree sap, and dust storms. Includes windproof wheel tie-downs and reflective safety strips.',
@@ -162,7 +168,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     price: 115.00,
     originalPrice: 145.00,
     stock: 12,
-    image: '/src/assets/images/product_smart_dashcam_1791178283738.jpg',
+    image: smartDashcamImg,
     rating: 4.9,
     reviewCount: 51,
     description: 'The ultimate roadside emergency tool: 2000A peak current to jump-start all gas or up to 8.0L diesel engines in seconds, paired with a high-accuracy 150PSI auto-stop digital tire inflator and 20,000mAh power bank.',
@@ -190,7 +196,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     price: 38.00,
     originalPrice: 48.00,
     stock: 22,
-    image: '/src/assets/images/hero_automotive_cockpit_1791178237748.jpg',
+    image: heroCockpitImg,
     rating: 4.8,
     reviewCount: 77,
     description: 'Equipped with aerospace-grade neodymium N52 magnets for extreme bump resistance. Features 360-degree precision rotation, active semiconductor cooling fan to prevent phone overheating, and universal air vent hook.',
@@ -217,7 +223,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     price: 34.99,
     originalPrice: 45.00,
     stock: 17,
-    image: '/src/assets/images/product_seat_covers_1791178256017.jpg',
+    image: seatCoversImg,
     rating: 4.6,
     reviewCount: 33,
     description: 'Engineered with reinforced 1680D waterproof polyester and rigid partition boards. Features 3 spacious expandable cargo bays, 8 exterior mesh pockets, non-skid rubber base cleats, and heavy-duty aluminium alloy carry handles.',
@@ -244,7 +250,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     price: 59.00,
     originalPrice: 75.00,
     stock: 15,
-    image: '/src/assets/images/hero_automotive_cockpit_1791178237748.jpg',
+    image: heroCockpitImg,
     rating: 4.8,
     reviewCount: 46,
     description: 'Produces 24,000 Lumens of crystal clear 6000K pure white illumination with 400% higher road visibility than stock halogen bulbs. Built-in high-speed copper heat pipe cooling and error-free intelligent CANBUS decoder.',
@@ -272,7 +278,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     price: 49.99,
     originalPrice: 65.00,
     stock: 20,
-    image: '/src/assets/images/hero_automotive_cockpit_1791178237748.jpg',
+    image: heroCockpitImg,
     rating: 4.9,
     reviewCount: 58,
     description: 'Transform your vehicle cockpit into a luxury lounge. Includes 6-in-1 ultra-slim acrylic optical light bars with 64 dynamic RGBIC chasing modes, microphone sound sync to engine revs or music, and intuitive smartphone Bluetooth app.',
@@ -299,7 +305,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     price: 24.50,
     originalPrice: 32.00,
     stock: 35,
-    image: '/src/assets/images/product_ceramic_kit_1791178271288.jpg',
+    image: ceramicKitImg,
     rating: 4.7,
     reviewCount: 62,
     description: 'Infused with atomized graphene platelets to create an electrostatic dust-repellent shield and extreme hydrophobic sheet. Spray and wipe in 10 minutes for instant wet-look shine and slick water beading.',
@@ -326,7 +332,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     price: 19.99,
     originalPrice: 28.00,
     stock: 0, // Testing out-of-stock scenario (FR-12: A product cannot be ordered when stock is zero)
-    image: '/src/assets/images/hero_automotive_cockpit_1791178237748.jpg',
+    image: heroCockpitImg,
     rating: 4.5,
     reviewCount: 29,
     description: 'High-density 3D embossed carbon fiber textured sill strips engineered to shield door entry sills against shoe scuffs, scratches, and gravel paint chipping. Features 3M automotive adhesive.',
@@ -352,7 +358,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     price: 42.00,
     originalPrice: 55.00,
     stock: 16,
-    image: '/src/assets/images/product_smart_dashcam_1791178283738.jpg',
+    image: smartDashcamImg,
     rating: 4.9,
     reviewCount: 71,
     description: 'Plug directly into your car OBD2 port to read and clear Check Engine Lights (CEL) in seconds. Streams live telemetry including fuel efficiency, engine RPM, coolant temperature, boost PSI, and 0-100km/h sprint times.',
@@ -382,14 +388,14 @@ export const INITIAL_ORDERS: Order[] = [
       {
         productId: 'prod-001',
         productName: 'Executive Perforated Nappa Leather Seat Covers',
-        productImage: '/src/assets/images/product_seat_covers_1791178256017.jpg',
+        productImage: seatCoversImg,
         price: 189.99,
         quantity: 1
       },
       {
         productId: 'prod-002',
         productName: 'ApexShield 9H Ceramic Coating & Detailing Kit',
-        productImage: '/src/assets/images/product_ceramic_kit_1791178271288.jpg',
+        productImage: ceramicKitImg,
         price: 64.50,
         quantity: 1
       }
@@ -426,7 +432,7 @@ export const INITIAL_ORDERS: Order[] = [
       {
         productId: 'prod-003',
         productName: 'VisionPro 4K Ultra-HD Dual Dashcam with Night Vision',
-        productImage: '/src/assets/images/product_smart_dashcam_1791178283738.jpg',
+        productImage: smartDashcamImg,
         price: 139.00,
         quantity: 1
       }
@@ -463,7 +469,7 @@ export const INITIAL_ORDERS: Order[] = [
       {
         productId: 'prod-005',
         productName: 'VoltStrike 2000A Jump Starter & 150PSI Digital Inflator',
-        productImage: '/src/assets/images/product_smart_dashcam_1791178283738.jpg',
+        productImage: smartDashcamImg,
         price: 115.00,
         quantity: 1
       }

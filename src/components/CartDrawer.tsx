@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useStore } from '../context/StoreContext';
+import { resolveImage, onImageErrorFallback } from '../assets/images';
 import { 
   X, 
   Trash2, 
@@ -142,8 +143,9 @@ export const CartDrawer: React.FC = () => {
                 >
                   {/* Thumbnail */}
                   <img
-                    src={item.product.image}
+                    src={resolveImage(item.product.image)}
                     alt={item.product.name}
+                    onError={onImageErrorFallback}
                     className="w-20 h-20 rounded-lg object-cover bg-neutral-900 border border-neutral-800 shrink-0"
                     referrerPolicy="no-referrer"
                   />

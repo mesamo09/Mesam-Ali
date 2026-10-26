@@ -1,6 +1,7 @@
 import React from 'react';
 import { useStore } from '../context/StoreContext';
 import { VehicleCompatibilitySelector } from './VehicleCompatibilitySelector';
+import { heroCockpitImg, onImageErrorFallback } from '../assets/images';
 import { ArrowRight, Sparkles, Shield, Truck, RotateCcw, Wrench } from 'lucide-react';
 
 export const Hero: React.FC = () => {
@@ -84,8 +85,9 @@ export const Hero: React.FC = () => {
           <div className="lg:col-span-5 relative">
             <div className="relative rounded-2xl overflow-hidden border border-neutral-800 bg-neutral-900 shadow-2xl group">
               <img
-                src="/src/assets/images/hero_automotive_cockpit_1791178237748.jpg"
+                src={heroCockpitImg}
                 alt="Modern luxury car cockpit interior equipped with high performance accessories"
+                onError={onImageErrorFallback}
                 className="w-full h-[320px] sm:h-[420px] object-cover transition-transform duration-700 group-hover:scale-105"
                 referrerPolicy="no-referrer"
               />

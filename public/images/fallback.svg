@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a0a0a"/>
+      <stop offset="50%" stop-color="#171717"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+  </defs>
+  
+  <rect width="800" height="600" fill="url(#bg)"/>
+  
+  <!-- Subtle grid lines -->
+  <g stroke="#ffffff" stroke-opacity="0.04" stroke-width="1">
+    <line x1="0" y1="150" x2="800" y2="150"/>
+    <line x1="0" y1="300" x2="800" y2="300"/>
+    <line x1="0" y1="450" x2="800" y2="450"/>
+    <line x1="200" y1="0" x2="200" y2="600"/>
+    <line x1="400" y1="0" x2="400" y2="600"/>
+    <line x1="600" y1="0" x2="600" y2="600"/>
+  </g>
+  
+  <!-- Sleek Car Silhouette -->
+  <g transform="translate(250, 190) scale(1.6)" fill="none" stroke="url(#accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Streamlined car body -->
+    <path d="M15 80 L35 80 Q50 80 60 70 L85 45 Q95 35 115 35 L145 35 Q160 35 170 45 L190 70 Q195 78 210 80 L235 80 Q240 80 240 85 L235 100 Q230 105 220 105 L200 105 M50 105 L95 105 M155 105 L190 105" />
+    <!-- Wheels -->
+    <circle cx="75" cy="105" r="18" fill="#171717" stroke="url(#accent)" stroke-width="3" />
+    <circle cx="75" cy="105" r="7" fill="url(#accent)" stroke="none" />
+    <circle cx="175" cy="105" r="18" fill="#171717" stroke="url(#accent)" stroke-width="3" />
+    <circle cx="175" cy="105" r="7" fill="url(#accent)" stroke="none" />
+    <!-- Windows -->
+    <path d="M92 48 L138 48 L138 72 L68 72 Z" fill="#06b6d4" fill-opacity="0.15" stroke="url(#accent)" stroke-width="2" />
+    <path d="M144 48 L165 48 L182 72 L144 72 Z" fill="#06b6d4" fill-opacity="0.15" stroke="url(#accent)" stroke-width="2" />
+  </g>
+
+  <!-- Branding Text -->
+  <text x="400" y="440" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700" fill="#f8fafc" text-anchor="middle" letter-spacing="2">
+    MESAM ENTERPRISES
+  </text>
+  <text x="400" y="475" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="500" fill="#94a3b8" text-anchor="middle" letter-spacing="1">
+    PREMIUM CAR ACCESSORIES
+  </text>
+</svg>
