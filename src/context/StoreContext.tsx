@@ -1,34 +1,32 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { 
-  Product, 
-  Category, 
-  CartItem, 
-  Order, 
-  OrderStatus, 
-  PaymentStatus,
-  CustomerUser, 
-  ShippingAddress, 
-  PaymentMethod, 
-  PaymentRecord,
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import {
+  Product,
+  Category,
+  CartItem,
+  Order,
+  OrderStatus,
+  CustomerUser,
+  ShippingAddress,
+  PaymentMethod,
   CategoryId,
   SellerProfile,
   SellerOrder,
   CommissionLedger,
   SellerPayout,
   SubOrderStatus,
-  UserRole
+  UserRole,
+  DeliveryAssignment,
+  ProductVariation,
 } from '../types';
-import { 
-  CATEGORIES, 
-  INITIAL_PRODUCTS, 
-  INITIAL_ORDERS, 
-  INITIAL_USER,
+import {
+  CATEGORIES,
+  INITIAL_PRODUCTS,
+  INITIAL_ORDERS,
   INITIAL_SELLERS,
-  INITIAL_COMMISSION_LEDGERS,
-  INITIAL_SELLER_PAYOUTS
 } from '../data/initialData';
 import { resolveImage } from '../assets/images';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, PER_SELLER_SHIPPING_USD } from '../lib/supabase';
+import { djangoApi, setAuthToken } from '../lib/djangoApi';
 
 interface VehicleSelection {
   make: string;
@@ -45,12 +43,15 @@ interface AuthResponse {
 interface StoreContextType {
   products: Product[];
   categories: Category[];
+  allCategories: Category[];
+  totalProductsCount: number;
+  catalogBrands: string[];
   cart: CartItem[];
   orders: Order[];
   currentUser: CustomerUser | null;
   isAdminMode: boolean;
   selectedVehicle: VehicleSelection | null;
-  activeTab: 'store' | 'catalog' | 'tracking' | 'account' | 'admin' | 'seller-portal';
+  activeTab: 'store' | 'catalog' | 'tracking' | 'account' | 'admin' | 'seller-portal' | 'rider-portal';
   searchQuery: string;
   selectedCategory: CategoryId | 'all';
   selectedProductModal: Product | null;
@@ -58,20 +59,25 @@ interface StoreContextType {
   isCheckoutModalOpen: boolean;
   isAuthModalOpen: boolean;
   isSellerModalOpen: boolean;
+  isTrackingModalOpen: boolean;
+  isAccountModalOpen: boolean;
   activeTrackingOrderId: string | null;
   cartTotal: number;
   cartItemCount: number;
+  appliedPromo: { code: string; discount: number } | null;
+  setAppliedPromo: (promo: { code: string; discount: number } | null) => void;
   isSupabaseActive: boolean;
+  isDjangoConnected: boolean;
+  adminClaimed: boolean;
+  envPasscodeConfigured: boolean;
 
-  // Multi-vendor state
   sellers: SellerProfile[];
   sellerOrders: SellerOrder[];
   commissionLedgers: CommissionLedger[];
   sellerPayouts: SellerPayout[];
   currentSellerProfile: SellerProfile | null;
 
-  // Setters & Navigation
-  setActiveTab: (tab: 'store' | 'catalog' | 'tracking' | 'account' | 'admin' | 'seller-portal') => void;
+  setActiveTab: (tab: 'store' | 'catalog' | 'tracking' | 'account' | 'admin' | 'seller-portal' | 'rider-portal') => void;
   setIsAdminMode: (isAdmin: boolean) => void;
   setSearchQuery: (query: string) => void;
   setSelectedCategory: (cat: CategoryId | 'all') => void;
@@ -81,171 +87,122 @@ interface StoreContextType {
   setIsCheckoutModalOpen: (open: boolean) => void;
   setIsAuthModalOpen: (open: boolean) => void;
   setIsSellerModalOpen: (open: boolean) => void;
+  setIsTrackingModalOpen: (open: boolean) => void;
+  setIsAccountModalOpen: (open: boolean) => void;
   setActiveTrackingOrderId: (id: string | null) => void;
+  scrollToSection: (sectionId: string) => void;
 
-  // Authentication & Roles
   signIn: (email: string, password: string) => Promise<AuthResponse>;
   signUp: (email: string, password: string, fullName: string, phone?: string) => Promise<AuthResponse>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<AuthResponse>;
+  claimAdminAccount: (email: string, password: string, fullName?: string) => Promise<AuthResponse>;
   updateUserProfile: (updated: Partial<CustomerUser>) => Promise<void>;
   switchUserRole: (role: UserRole) => void;
 
-  // Multi-vendor seller actions
   applyForSeller: (data: Omit<SellerProfile, 'id' | 'status' | 'rating' | 'totalCompletedOrders' | 'createdAt'>) => Promise<{ success: boolean; message: string }>;
   updateSubOrderStatus: (subOrderId: string, status: SubOrderStatus, courierName?: string, trackingNumber?: string) => Promise<{ success: boolean; message: string }>;
-  
-  // Platform admin marketplace actions
-  approveSellerKYC: (sellerId: string) => Promise<{ success: boolean }>;
-  rejectSellerKYC: (sellerId: string, reason: string) => Promise<{ success: boolean }>;
-  recordSellerPayout: (sellerId: string, amount: number, ibftReference: string, notes?: string) => Promise<{ success: boolean }>;
-  matureEscrowLedgers: () => void;
 
-  // Cart operations
-  addToCart: (product: Product, quantity?: number) => { success: boolean; message?: string };
-  updateCartQuantity: (productId: string, quantity: number) => void;
-  removeFromCart: (productId: string) => void;
+  approveSellerKYC: (sellerId: string) => Promise<{ success: boolean; error?: string }>;
+  rejectSellerKYC: (sellerId: string, reason: string) => Promise<{ success: boolean; error?: string }>;
+  recordSellerPayout: (sellerId: string, amount: number, ibftReference: string, notes?: string) => Promise<{ success: boolean; error?: string }>;
+  matureEscrowLedgers: () => Promise<{ success: boolean; maturedCount?: number; error?: string }>;
+
+  addToCart: (product: Product, quantity?: number, variation?: ProductVariation) => { success: boolean; message?: string };
+  updateCartQuantity: (productId: string, quantity: number, variationId?: string) => void;
+  removeFromCart: (productId: string, variationId?: string) => void;
   clearCart: () => void;
+  refreshCatalog: () => Promise<boolean>;
 
-  // Checkout & Orders
   placeOrder: (
-    address: ShippingAddress, 
-    paymentMethod: PaymentMethod, 
-    promoDiscount?: number, 
+    address: ShippingAddress,
+    paymentMethod: PaymentMethod,
+    promoDiscount?: number,
     paymentDetails?: { transactionReference?: string; senderAccount?: string; notes?: string }
   ) => Promise<Order>;
-  
+  trackOrderById: (orderId: string) => Promise<{ order?: Order; error?: string }>;
   submitPaymentProof: (orderId: string, transactionReference: string, senderAccount?: string, notes?: string) => Promise<{ success: boolean; message: string }>;
-  verifyPaymentRecord: (orderId: string, isApproved: boolean, adminNotes?: string) => Promise<{ success: boolean }>;
-  updateOrderStatus: (orderId: string, newStatus: OrderStatus, note?: string) => void;
+  verifyPaymentRecord: (orderId: string, isApproved: boolean, adminNotes?: string) => Promise<{ success: boolean; error?: string }>;
+  updateOrderStatus: (orderId: string, newStatus: OrderStatus, note?: string) => Promise<{ success: boolean; error?: string }>;
+  mergeOrderDeliveryAssignments: (orderId: string, assignments: DeliveryAssignment[]) => void;
+  submitContactInquiry: (payload: {
+    name: string;
+    email: string;
+    phone?: string;
+    vehicleInfo?: string;
+    subject: string;
+    message: string;
+  }) => Promise<{ success: boolean; message?: string; error?: string; inquiryId?: string }>;
 
-  // Admin Product & Inventory Operations
-  addProduct: (newProduct: Omit<Product, 'id'>) => void;
-  editProduct: (productId: string, updatedFields: Partial<Product>) => void;
-  deleteProduct: (productId: string) => void;
-  updateInventoryStock: (productId: string, newStock: number, newPrice?: number) => void;
-  addCategory: (name: string, description: string) => void;
+  addProduct: (newProduct: Omit<Product, 'id'>) => Promise<{ success: boolean; error?: string }>;
+  editProduct: (productId: string, updatedFields: Partial<Product>) => Promise<{ success: boolean; error?: string }>;
+  deleteProduct: (productId: string) => Promise<{ success: boolean; error?: string }>;
+  updateInventoryStock: (productId: string, newStock: number, newPrice?: number) => Promise<{ success: boolean; error?: string }>;
+  addCategory: (name: string, description: string, parentId?: string | null) => Promise<{ success: boolean; error?: string }>;
 
-  // Reset demo data
   resetAllDemoData: () => void;
 }
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
+function normalizeOrderImages(order: Order): Order {
+  return {
+    ...order,
+    items: (order.items || []).map(i => ({
+      ...i,
+      productImage: resolveImage(i.productImage, i.productId),
+    })),
+    sellerOrders: order.sellerOrders?.map(so => ({
+      ...so,
+      items: (so.items || []).map(i => ({
+        ...i,
+        productImage: resolveImage(i.productImage, i.productId),
+      })),
+    })),
+  };
+}
+
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const isSupabaseActive = isSupabaseConfigured;
 
-  // Products
-  const [products, setProducts] = useState<Product[]>(() => {
-    const saved = localStorage.getItem('mesam_products');
-    if (saved) {
-      try { 
-        const parsed: Product[] = JSON.parse(saved);
-        return parsed.map(p => ({
-          ...p,
-          image: resolveImage(p.image)
-        }));
-      } catch (e) { 
-        console.error(e); 
-      }
-    }
-    return INITIAL_PRODUCTS;
-  });
+  const [isDjangoConnected, setIsDjangoConnected] = useState<boolean>(false);
+  const [adminClaimed, setAdminClaimed] = useState<boolean>(true);
+  const [envPasscodeConfigured, setEnvPasscodeConfigured] = useState<boolean>(false);
 
-  // Categories
-  const [categories, setCategories] = useState<Category[]>(() => {
-    const saved = localStorage.getItem('mesam_categories');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
-    }
-    return CATEGORIES;
-  });
+  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  const [categories, setCategories] = useState<Category[]>(CATEGORIES);
+  const [allCategories, setAllCategories] = useState<Category[]>(CATEGORIES);
+  const [totalProductsCount, setTotalProductsCount] = useState<number>(INITIAL_PRODUCTS.length);
+  const [catalogBrands, setCatalogBrands] = useState<string[]>([]);
 
-  // Cart
   const [cart, setCart] = useState<CartItem[]>(() => {
     const saved = localStorage.getItem('mesam_cart');
     if (saved) {
-      try { 
+      try {
         const parsed: CartItem[] = JSON.parse(saved);
         return parsed.map(item => ({
           ...item,
           product: {
             ...item.product,
-            image: resolveImage(item.product.image)
-          }
+            image: resolveImage(item.product.image, item.product.id),
+          },
         }));
-      } catch (e) { 
-        console.error(e); 
+      } catch (e) {
+        console.error(e);
       }
     }
     return [];
   });
 
-  // Orders
-  const [orders, setOrders] = useState<Order[]>(() => {
-    const saved = localStorage.getItem('mesam_orders');
-    if (saved) {
-      try { 
-        const parsed: Order[] = JSON.parse(saved);
-        return parsed.map(order => ({
-          ...order,
-          items: order.items.map(i => ({
-            ...i,
-            productImage: resolveImage(i.productImage)
-          }))
-        }));
-      } catch (e) { 
-        console.error(e); 
-      }
-    }
-    return INITIAL_ORDERS;
-  });
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [currentUser, setCurrentUser] = useState<CustomerUser | null>(null);
+  const [sellers, setSellers] = useState<SellerProfile[]>(INITIAL_SELLERS.filter(s => s.status === 'approved'));
+  const [sellerOrders, setSellerOrders] = useState<SellerOrder[]>([]);
+  const [commissionLedgers, setCommissionLedgers] = useState<CommissionLedger[]>([]);
+  const [sellerPayouts, setSellerPayouts] = useState<SellerPayout[]>([]);
 
-  // Customer User Profile
-  const [currentUser, setCurrentUser] = useState<CustomerUser | null>(() => {
-    const saved = localStorage.getItem('mesam_user');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
-    }
-    return INITIAL_USER;
-  });
-
-  // Multi-vendor Marketplace State
-  const [sellers, setSellers] = useState<SellerProfile[]>(() => {
-    const saved = localStorage.getItem('mesam_sellers');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
-    }
-    return INITIAL_SELLERS;
-  });
-
-  const [sellerOrders, setSellerOrders] = useState<SellerOrder[]>(() => {
-    const saved = localStorage.getItem('mesam_seller_orders');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
-    }
-    return INITIAL_ORDERS.flatMap(o => o.sellerOrders || []);
-  });
-
-  const [commissionLedgers, setCommissionLedgers] = useState<CommissionLedger[]>(() => {
-    const saved = localStorage.getItem('mesam_commission_ledgers');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
-    }
-    return INITIAL_COMMISSION_LEDGERS;
-  });
-
-  const [sellerPayouts, setSellerPayouts] = useState<SellerPayout[]>(() => {
-    const saved = localStorage.getItem('mesam_seller_payouts');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
-    }
-    return INITIAL_SELLER_PAYOUTS;
-  });
-
-  // UI state
   const [isAdminMode, setIsAdminMode] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'store' | 'catalog' | 'tracking' | 'account' | 'admin' | 'seller-portal'>('store');
+  const [activeTab, setActiveTabState] = useState<'store' | 'catalog' | 'tracking' | 'account' | 'admin' | 'seller-portal' | 'rider-portal'>('store');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<CategoryId | 'all'>('all');
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleSelection | null>(null);
@@ -254,201 +211,230 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState<boolean>(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [isSellerModalOpen, setIsSellerModalOpen] = useState<boolean>(false);
+  const [isTrackingModalOpen, setIsTrackingModalOpen] = useState<boolean>(false);
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState<boolean>(false);
   const [activeTrackingOrderId, setActiveTrackingOrderId] = useState<string | null>('ME-8492');
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discount: number } | null>(null);
 
-  // Active seller profile if current user is a seller
+  const refreshFromDjango = useCallback(async () => {
+    try {
+      const res = await djangoApi.bootstrap();
+      if (!res.ok || !res.data) return false;
+
+      setIsDjangoConnected(true);
+      setAdminClaimed(Boolean(res.data.adminClaimed));
+      setEnvPasscodeConfigured(Boolean(res.data.envPasscodeConfigured));
+
+      if (Array.isArray(res.data.categories) && res.data.categories.length > 0) {
+        setCategories(res.data.categories);
+      }
+      if (Array.isArray(res.data.allCategories) && res.data.allCategories.length > 0) {
+        setAllCategories(res.data.allCategories);
+      } else if (Array.isArray(res.data.categories) && res.data.categories.length > 0) {
+        setAllCategories(res.data.categories);
+      }
+      if (typeof res.data.totalProductsCount === 'number') {
+        setTotalProductsCount(res.data.totalProductsCount);
+      }
+      if (Array.isArray(res.data.brands)) {
+        setCatalogBrands(res.data.brands);
+      }
+      if (Array.isArray(res.data.products) && res.data.products.length > 0) {
+        setProducts(
+          res.data.products.map(p => ({
+            ...p,
+            image: resolveImage(p.image, p.id),
+          }))
+        );
+      }
+      if (Array.isArray(res.data.sellers)) {
+        setSellers(res.data.sellers);
+      }
+      if (Array.isArray(res.data.orders)) {
+        setOrders(res.data.orders.map(normalizeOrderImages));
+      }
+      if (Array.isArray(res.data.sellerOrders)) {
+        setSellerOrders(res.data.sellerOrders);
+      }
+      if (Array.isArray(res.data.commissionLedgers)) {
+        setCommissionLedgers(res.data.commissionLedgers);
+      }
+      if (Array.isArray(res.data.sellerPayouts)) {
+        setSellerPayouts(res.data.sellerPayouts);
+      }
+      if (res.data.user !== undefined) {
+        setCurrentUser(res.data.user);
+      }
+      return true;
+    } catch (err) {
+      console.warn('Django bootstrap offline fallback:', err);
+      setIsDjangoConnected(false);
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshFromDjango();
+  }, [refreshFromDjango]);
+
+  const scrollToSection = useCallback((sectionId: string) => {
+    setIsAdminMode(false);
+    setActiveTabState('store');
+    setIsTrackingModalOpen(false);
+    setIsAccountModalOpen(false);
+
+    const cleanId = sectionId.replace(/^#/, '');
+    const performScroll = () => {
+      const el = document.getElementById(cleanId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (cleanId === 'home') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
+
+    requestAnimationFrame(() => {
+      setTimeout(performScroll, 60);
+    });
+  }, []);
+
+  const setActiveTab = useCallback((tab: 'store' | 'catalog' | 'tracking' | 'account' | 'admin' | 'seller-portal' | 'rider-portal') => {
+    if (tab === 'catalog') {
+      scrollToSection('catalog');
+      return;
+    }
+    if (tab === 'tracking') {
+      setIsAccountModalOpen(false);
+      setIsTrackingModalOpen(true);
+      return;
+    }
+    if (tab === 'account') {
+      setIsTrackingModalOpen(false);
+      setIsAccountModalOpen(true);
+      return;
+    }
+    setIsTrackingModalOpen(false);
+    setIsAccountModalOpen(false);
+    setActiveTabState(tab);
+  }, [scrollToSection]);
+
   const currentSellerProfile: SellerProfile | null = React.useMemo(() => {
     if (!currentUser) return null;
     if (currentUser.sellerProfile) return currentUser.sellerProfile;
-    const match = sellers.find(s => s.id === currentUser.id || s.supportEmail === currentUser.email);
+    const match = sellers.find(s => s.id === currentUser.id || s.supportEmail.toLowerCase() === currentUser.email.toLowerCase());
     if (match) return match;
-    // For testing/admin persona, allow fallback to first approved seller
     if (currentUser.isAdmin || currentUser.role === 'seller' || currentUser.isSeller) {
-      return sellers[0];
+      return sellers[0] || null;
     }
     return null;
   }, [currentUser, sellers]);
 
-  // Supabase Auth Listener & State Sync
   useEffect(() => {
-    if (!supabase) return;
-
-    // Check existing session
+    if (!supabase || isDjangoConnected) return;
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
         const u = session.user;
-        const profileUser: CustomerUser = {
-          id: u.id,
-          email: u.email || '',
-          name: u.user_metadata?.full_name || u.email?.split('@')[0] || 'Customer',
-          phone: u.user_metadata?.phone || '',
-          isAdmin: Boolean(u.user_metadata?.is_admin || u.email?.includes('admin@')),
-          role: u.user_metadata?.role || (u.email?.includes('admin@') ? 'admin' : 'customer'),
-          isSeller: Boolean(u.user_metadata?.is_seller),
-          savedOrdersCount: 0
-        };
-        setCurrentUser(profileUser);
+        setCurrentUser(prev =>
+          prev || {
+            id: u.id,
+            email: u.email || '',
+            name: u.user_metadata?.full_name || u.email?.split('@')[0] || 'Customer',
+            phone: u.user_metadata?.phone || '',
+            isAdmin: false,
+            role: 'customer',
+            isSeller: false,
+            savedOrdersCount: 0,
+          }
+        );
       }
     });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        const u = session.user;
-        const profileUser: CustomerUser = {
-          id: u.id,
-          email: u.email || '',
-          name: u.user_metadata?.full_name || u.email?.split('@')[0] || 'Customer',
-          phone: u.user_metadata?.phone || '',
-          isAdmin: Boolean(u.user_metadata?.is_admin || u.email?.includes('admin@')),
-          role: u.user_metadata?.role || (u.email?.includes('admin@') ? 'admin' : 'customer'),
-          isSeller: Boolean(u.user_metadata?.is_seller),
-          savedOrdersCount: 0
-        };
-        setCurrentUser(profileUser);
-      }
-    });
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, []);
-
-  // Sync to local storage
-  useEffect(() => {
-    localStorage.setItem('mesam_products', JSON.stringify(products));
-  }, [products]);
-
-  useEffect(() => {
-    localStorage.setItem('mesam_categories', JSON.stringify(categories));
-  }, [categories]);
+  }, [isDjangoConnected]);
 
   useEffect(() => {
     localStorage.setItem('mesam_cart', JSON.stringify(cart));
   }, [cart]);
 
-  useEffect(() => {
-    localStorage.setItem('mesam_orders', JSON.stringify(orders));
-  }, [orders]);
-
-  useEffect(() => {
-    localStorage.setItem('mesam_sellers', JSON.stringify(sellers));
-  }, [sellers]);
-
-  useEffect(() => {
-    localStorage.setItem('mesam_seller_orders', JSON.stringify(sellerOrders));
-  }, [sellerOrders]);
-
-  useEffect(() => {
-    localStorage.setItem('mesam_commission_ledgers', JSON.stringify(commissionLedgers));
-  }, [commissionLedgers]);
-
-  useEffect(() => {
-    localStorage.setItem('mesam_seller_payouts', JSON.stringify(sellerPayouts));
-  }, [sellerPayouts]);
-
-  useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem('mesam_user', JSON.stringify(currentUser));
-    }
-  }, [currentUser]);
-
-  // Derived values
-  const cartTotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  const cartTotal = cart.reduce((sum, item) => sum + (item.variation?.price ?? item.product.price) * item.quantity, 0);
   const cartItemCount = cart.reduce((count, item) => count + item.quantity, 0);
 
-  // Authentication Handlers
   const signIn = async (email: string, pass: string): Promise<AuthResponse> => {
+    const res = await djangoApi.login({ email, password: pass });
+    if (res.ok && res.data.success && res.data.token && res.data.user) {
+      setAuthToken(res.data.token);
+      setCurrentUser(res.data.user);
+      await refreshFromDjango();
+      return { success: true };
+    }
+    if (res.status >= 400 && res.data.error) {
+      return { success: false, error: res.data.error };
+    }
+
     if (supabase) {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
-      if (error) {
-        return { success: false, error: error.message };
-      }
+      if (error) return { success: false, error: error.message };
       if (data.user) {
         const u = data.user;
-        const loggedUser: CustomerUser = {
+        setCurrentUser({
           id: u.id,
           email: u.email || email,
           name: u.user_metadata?.full_name || email.split('@')[0],
           phone: u.user_metadata?.phone || '',
-          isAdmin: Boolean(u.user_metadata?.is_admin || email.includes('admin@')),
-          savedOrdersCount: 0
-        };
-        setCurrentUser(loggedUser);
+          isAdmin: Boolean(u.user_metadata?.is_admin),
+          savedOrdersCount: 0,
+        });
         return { success: true };
       }
     }
 
-    // Local / Offline demo authentication fallback
-    const isAdmin = email.toLowerCase().includes('admin') || pass === 'admin123';
-    const demoUser: CustomerUser = {
-      id: `user-${Date.now().toString().slice(-4)}`,
-      email,
-      name: email.split('@')[0].toUpperCase(),
-      phone: '+92 300 1234567',
-      address: 'House #42, IT Campus Boulevard',
-      city: 'Quetta',
-      postalCode: '87300',
-      isAdmin,
-      savedOrdersCount: 1
-    };
-    setCurrentUser(demoUser);
-    return { success: true };
+    return { success: false, error: res.data.error || 'Unable to sign in. Verify your credentials.' };
   };
 
   const signUp = async (email: string, pass: string, fullName: string, phone?: string): Promise<AuthResponse> => {
+    const res = await djangoApi.register({ email, password: pass, fullName, phone });
+    if (res.ok && res.data.success && res.data.token && res.data.user) {
+      setAuthToken(res.data.token);
+      setCurrentUser(res.data.user);
+      await refreshFromDjango();
+      return { success: true, message: res.data.message || 'Account registered successfully!' };
+    }
+    if (res.status >= 400 && res.data.error) {
+      return { success: false, error: res.data.error };
+    }
+
     if (supabase) {
       const { data, error } = await supabase.auth.signUp({
         email,
         password: pass,
-        options: {
-          data: {
-            full_name: fullName,
-            phone: phone || '',
-            is_admin: false,
-          }
-        }
+        options: { data: { full_name: fullName, phone: phone || '', is_admin: false } },
       });
-      if (error) {
-        return { success: false, error: error.message };
-      }
+      if (error) return { success: false, error: error.message };
       if (data.user) {
-        const newUser: CustomerUser = {
+        setCurrentUser({
           id: data.user.id,
           email,
           name: fullName,
           phone: phone || '',
           isAdmin: false,
-          savedOrdersCount: 0
-        };
-        setCurrentUser(newUser);
+          savedOrdersCount: 0,
+        });
         return { success: true, message: 'Account registered successfully!' };
       }
     }
 
-    // Local demo signup fallback
-    const newUser: CustomerUser = {
-      id: `user-${Date.now().toString().slice(-4)}`,
-      email,
-      name: fullName,
-      phone: phone || '+92 300 1234567',
-      address: '',
-      city: 'Quetta',
-      postalCode: '87300',
-      isAdmin: false,
-      savedOrdersCount: 0
-    };
-    setCurrentUser(newUser);
-    return { success: true, message: 'Account created successfully in local session.' };
+    return { success: false, error: res.data.error || 'Registration failed.' };
   };
 
   const signOut = async () => {
+    await djangoApi.logout().catch(() => undefined);
+    setAuthToken(null);
     if (supabase) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut().catch(() => undefined);
     }
     setCurrentUser(null);
-    localStorage.removeItem('mesam_user');
     setIsAdminMode(false);
-    setActiveTab('store');
+    setIsAccountModalOpen(false);
+    setActiveTabState('store');
+    await refreshFromDjango();
   };
 
   const resetPassword = async (email: string): Promise<AuthResponse> => {
@@ -456,851 +442,456 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const { error } = await supabase.auth.resetPasswordForEmail(email);
       if (error) return { success: false, error: error.message };
     }
-    return { success: true, message: 'Password reset link dispatched.' };
+    const res = await djangoApi.resetPassword(email);
+    if (!res.ok) return { success: false, error: res.data.error || 'Unable to send reset request.' };
+    return { success: true, message: res.data.message || 'Password reset link dispatched.' };
+  };
+
+  const claimAdminAccount = async (email: string, password: string, fullName?: string): Promise<AuthResponse> => {
+    const res = await djangoApi.claimAdmin({ email, password, fullName });
+    if (res.ok && res.data.success && res.data.token && res.data.user) {
+      setAuthToken(res.data.token);
+      setCurrentUser(res.data.user);
+      setAdminClaimed(true);
+      await refreshFromDjango();
+      return { success: true, message: 'Administrator account activated.' };
+    }
+    return { success: false, error: res.data.error || 'Could not activate administrator account.' };
   };
 
   const updateUserProfile = async (updated: Partial<CustomerUser>) => {
     if (!currentUser) return;
-    const updatedUser = { ...currentUser, ...updated };
-    setCurrentUser(updatedUser);
-
-    if (supabase && currentUser.id) {
-      await supabase.from('profiles').upsert({
-        id: currentUser.id,
-        email: updatedUser.email,
-        full_name: updatedUser.name,
-        phone: updatedUser.phone,
-        address: updatedUser.address,
-        city: updatedUser.city,
-        postal_code: updatedUser.postalCode,
-        updated_at: new Date().toISOString()
-      });
+    const res = await djangoApi.updateProfile(updated);
+    if (res.ok && res.data.user) {
+      setCurrentUser(res.data.user);
+    } else {
+      setCurrentUser({ ...currentUser, ...updated });
+    }
+    if (supabase) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user?.id) {
+        await supabase.from('profiles').upsert({
+          id: session.user.id,
+          email: updated.email || currentUser.email,
+          full_name: updated.name || currentUser.name,
+          phone: updated.phone || currentUser.phone,
+          address: updated.address || currentUser.address,
+          city: updated.city || currentUser.city,
+          postal_code: updated.postalCode || currentUser.postalCode,
+          updated_at: new Date().toISOString(),
+        });
+      }
     }
   };
 
-  // Cart Handlers
-  const addToCart = (product: Product, quantity = 1): { success: boolean; message?: string } => {
-    const currentStock = product.stock;
-    if (currentStock <= 0) {
-      return { success: false, message: 'This item is currently out of stock.' };
+  const addToCart = (product: Product, quantity = 1, variation?: ProductVariation): { success: boolean; message?: string } => {
+    const activeVariations = (product.variations || []).filter(v => v.isActive !== false);
+    let chosenVariation = variation;
+    if (!chosenVariation && activeVariations.length > 0) {
+      chosenVariation = activeVariations.find(v => v.stock > 0) || activeVariations[0];
     }
 
-    const existing = cart.find(item => item.product.id === product.id);
+    const currentStock = chosenVariation ? chosenVariation.stock : product.stock;
+    if (currentStock <= 0) {
+      return { success: false, message: 'This item or selected option is currently out of stock.' };
+    }
+
+    const targetVarId = chosenVariation?.id;
+    const existing = cart.find(item => item.product.id === product.id && item.variation?.id === targetVarId);
     const existingQty = existing ? existing.quantity : 0;
-    
     if (existingQty + quantity > currentStock) {
-      return { 
-        success: false, 
-        message: `Only ${currentStock} units available in stock. You already have ${existingQty} in your cart.` 
+      return {
+        success: false,
+        message: `Only ${currentStock} units available in stock. You already have ${existingQty} in your cart.`,
       };
     }
 
     setCart(prev => {
-      const idx = prev.findIndex(item => item.product.id === product.id);
+      const idx = prev.findIndex(item => item.product.id === product.id && item.variation?.id === targetVarId);
       if (idx >= 0) {
         const copy = [...prev];
-        copy[idx] = { ...copy[idx], quantity: copy[idx].quantity + quantity };
+        copy[idx] = { ...copy[idx], quantity: copy[idx].quantity + quantity, variation: chosenVariation };
         return copy;
       }
-      return [...prev, { product, quantity }];
+      return [...prev, { product, quantity, variation: chosenVariation }];
     });
 
     setIsCartDrawerOpen(true);
     return { success: true };
   };
 
-  const updateCartQuantity = (productId: string, quantity: number) => {
+  const updateCartQuantity = (productId: string, quantity: number, variationId?: string) => {
     if (quantity <= 0) {
-      removeFromCart(productId);
+      removeFromCart(productId, variationId);
       return;
     }
-
-    const product = products.find(p => p.id === productId);
+    const existingItem = cart.find(item => item.product.id === productId && (variationId ? item.variation?.id === variationId : !item.variation?.id || item.variation?.id === variationId));
+    const product = products.find(p => p.id === productId) || existingItem?.product;
     if (!product) return;
-
-    if (quantity > product.stock) {
-      quantity = product.stock;
-    }
-
-    setCart(prev => 
-      prev.map(item => 
-        item.product.id === productId ? { ...item, quantity } : item
+    const variation = variationId
+      ? product.variations?.find(v => v.id === variationId) || existingItem?.variation
+      : existingItem?.variation;
+    const maxStock = variation ? variation.stock : product.stock;
+    const clamped = Math.min(quantity, Math.max(1, maxStock));
+    setCart(prev =>
+      prev.map(item =>
+        item.product.id === productId && item.variation?.id === (variationId ?? item.variation?.id)
+          ? { ...item, quantity: clamped }
+          : item
       )
     );
   };
 
-  const removeFromCart = (productId: string) => {
-    setCart(prev => prev.filter(item => item.product.id !== productId));
+  const removeFromCart = (productId: string, variationId?: string) => {
+    setCart(prev =>
+      prev.filter(item => {
+        if (item.product.id !== productId) return true;
+        if (variationId !== undefined) return item.variation?.id !== variationId;
+        return false;
+      })
+    );
   };
 
   const clearCart = () => {
     setCart([]);
+    setAppliedPromo(null);
   };
 
-  // Checkout & Multi-Vendor Order Placement
   const placeOrder = async (
-    address: ShippingAddress, 
+    address: ShippingAddress,
     paymentMethod: PaymentMethod,
     promoDiscount = 0,
     paymentDetails?: { transactionReference?: string; senderAccount?: string; notes?: string }
   ): Promise<Order> => {
-    // 1. Group cart items by vendor/seller
-    const sellerGroups: { [sellerId: string]: CartItem[] } = {};
+    const res = await djangoApi.createOrder({
+      items: cart.map(ci => ({
+        productId: ci.product.id,
+        variationId: ci.variation?.id || null,
+        quantity: ci.quantity,
+      })),
+      shippingAddress: address,
+      paymentMethod,
+      promoCode: appliedPromo?.code || '',
+      paymentDetails,
+    });
+
+    if (res.ok && res.data.order) {
+      const createdOrder = normalizeOrderImages(res.data.order);
+      setOrders(prev => [createdOrder, ...prev.filter(o => o.id !== createdOrder.id)]);
+      if (createdOrder.sellerOrders) {
+        setSellerOrders(prev => [...createdOrder.sellerOrders!, ...prev]);
+      }
+      await refreshFromDjango();
+      clearCart();
+      setIsCheckoutModalOpen(false);
+      setActiveTrackingOrderId(createdOrder.id);
+      setIsTrackingModalOpen(true);
+      return createdOrder;
+    }
+
+    if (res.status >= 400 && res.data.error) {
+      throw new Error(res.data.error);
+    }
+
+    const sellerGroups: Record<string, CartItem[]> = {};
     cart.forEach(item => {
       const sId = item.product.sellerId || 'seller-mesam-direct';
       if (!sellerGroups[sId]) sellerGroups[sId] = [];
       sellerGroups[sId].push(item);
     });
-
     const uniqueSellerIds = Object.keys(sellerGroups);
-    // User Confirmed Decision: Per-seller shipping fee for each dispatched parcel (Rs. 250 per parcel)
-    const perSellerShippingFee = 250;
-    const totalShippingFee = Math.max(perSellerShippingFee, uniqueSellerIds.length * perSellerShippingFee);
-    const rawTotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-    const finalTotal = Math.max(0, rawTotal + totalShippingFee - promoDiscount);
+    const perSellerShippingFee = PER_SELLER_SHIPPING_USD;
+    const effectiveDiscount = promoDiscount > 0 ? promoDiscount : (appliedPromo?.discount || 0);
+    const totalShippingFee = Number((Math.max(1, uniqueSellerIds.length) * perSellerShippingFee).toFixed(2));
+    const rawTotal = cart.reduce((sum, item) => sum + (item.variation?.price ?? item.product.price) * item.quantity, 0);
+    const finalTotal = Math.max(0, rawTotal + totalShippingFee - effectiveDiscount);
 
-    // Deduct stock for each purchased item
-    setProducts(prevProducts => 
-      prevProducts.map(p => {
-        const cartMatch = cart.find(ci => ci.product.id === p.id);
-        if (cartMatch) {
-          return {
-            ...p,
-            stock: Math.max(0, p.stock - cartMatch.quantity)
-          };
-        }
-        return p;
-      })
-    );
-
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    const orderId = `ME-${randomSuffix}`;
-    const userId = currentUser ? currentUser.id : `guest-${Date.now()}`;
-
-    let initialPaymentStatus: PaymentStatus = 'Pending Verification';
-    if (paymentMethod === 'Cash on Delivery (COD)') {
-      initialPaymentStatus = 'Pending Verification';
-    }
-
-    const initialHistory = [
-      {
-        status: 'Pending' as OrderStatus,
-        timestamp: new Date().toLocaleString([], { hour12: false }),
-        note: `Order placed via ${paymentMethod} across ${uniqueSellerIds.length} vendor parcels.`
-      }
-    ];
-
-    if (paymentDetails?.transactionReference) {
-      initialHistory.push({
-        status: 'Pending' as OrderStatus,
-        timestamp: new Date().toLocaleString([], { hour12: false }),
-        note: `Customer submitted payment reference: ${paymentDetails.transactionReference} (Pending Admin Verification)`
-      });
-    }
-
-    const paymentRecord: PaymentRecord | undefined = (paymentMethod !== 'Cash on Delivery (COD)' || paymentDetails?.transactionReference) ? {
-      id: `pay-${Date.now().toString().slice(-6)}`,
-      orderId,
-      method: paymentMethod,
-      amount: Number(finalTotal.toFixed(2)),
-      status: 'Pending Verification',
-      transactionReference: paymentDetails?.transactionReference || '',
-      senderAccount: paymentDetails?.senderAccount || '',
-      notes: paymentDetails?.notes || '',
-      submittedAt: new Date().toISOString()
-    } : undefined;
-
-    // 2. Generate Seller Sub-Orders with 5% Platform Commission & 95% Seller Net Payout
-    const generatedSellerOrders: SellerOrder[] = uniqueSellerIds.map((sId, index) => {
-      const itemsInGroup = sellerGroups[sId];
-      const sProfile = sellers.find(s => s.id === sId);
-      const storeName = sProfile?.storeName || itemsInGroup[0]?.product.sellerName || 'Mesam Enterprises Direct';
-      const dispatchCity = sProfile?.city || itemsInGroup[0]?.product.dispatchCity || 'Lahore';
-      const groupSubtotal = itemsInGroup.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-      const commissionRate = 0.05; // 5% marketplace commission
-      const commissionAmount = Number((groupSubtotal * commissionRate).toFixed(2));
-      const sellerNetAmount = Number(((groupSubtotal * (1 - commissionRate)) + perSellerShippingFee).toFixed(2));
-      const subOrderId = `${orderId}-S${index + 1}`;
-
-      return {
-        id: subOrderId,
-        parentOrderId: orderId,
-        sellerId: sId,
-        sellerStoreName: storeName,
-        dispatchCity: dispatchCity,
-        items: itemsInGroup.map(item => ({
-          productId: item.product.id,
-          productName: item.product.name,
-          productImage: item.product.image,
-          price: item.product.price,
-          quantity: item.quantity,
-          sellerId: sId,
-          sellerName: storeName,
-          sellerOrderId: subOrderId,
-          commissionRate,
-          commissionAmount: Number((item.product.price * item.quantity * commissionRate).toFixed(2))
-        })),
-        subtotalAmount: Number(groupSubtotal.toFixed(2)),
-        shippingFee: perSellerShippingFee,
-        commissionRate,
-        commissionAmount,
-        sellerNetAmount,
-        status: 'pending' as SubOrderStatus,
-        createdAt: new Date().toISOString()
-      };
-    });
-
-    // 3. Generate Commission Escrow Ledger (7-Day Return Window Hold)
-    const generatedLedgers: CommissionLedger[] = generatedSellerOrders.map(so => ({
-      id: `comm-${Date.now()}-${so.id}`,
-      sellerOrderId: so.id,
-      sellerId: so.sellerId,
-      sellerStoreName: so.sellerStoreName,
-      subtotal: so.subtotalAmount,
-      commissionRate: 0.05,
-      platformFee: so.commissionAmount,
-      sellerPayoutAmount: so.sellerNetAmount,
-      status: 'held_escrow',
-      createdAt: new Date().toISOString()
-    }));
-
+    const orderId = `ME-${Math.floor(1000 + Math.random() * 9000)}`;
     const newOrder: Order = {
       id: orderId,
-      userId,
+      userId: currentUser ? currentUser.id : `guest-${Date.now()}`,
       items: cart.map(item => {
-        const sId = item.product.sellerId || 'seller-mesam-direct';
-        const matchingSub = generatedSellerOrders.find(so => so.sellerId === sId);
+        const unitPrice = item.variation?.price ?? item.product.price;
         return {
           productId: item.product.id,
           productName: item.product.name,
-          productImage: item.product.image,
-          price: item.product.price,
+          productImage: item.variation?.image || item.product.image,
+          variationId: item.variation?.id || null,
+          variationName: item.variation?.name || null,
+          sku: item.variation?.sku || item.product.sku || '',
+          price: unitPrice,
           quantity: item.quantity,
-          sellerId: sId,
-          sellerName: matchingSub?.sellerStoreName || item.product.sellerName || 'Mesam Enterprises Direct',
-          sellerOrderId: matchingSub?.id,
+          sellerId: item.product.sellerId,
+          sellerName: item.product.sellerName,
           commissionRate: 0.05,
-          commissionAmount: Number((item.product.price * item.quantity * 0.05).toFixed(2))
+          commissionAmount: Number((unitPrice * item.quantity * 0.05).toFixed(2)),
         };
       }),
       totalAmount: Number(finalTotal.toFixed(2)),
       shippingFee: totalShippingFee,
-      discountAmount: promoDiscount,
+      discountAmount: effectiveDiscount,
       status: 'Pending',
       paymentMethod,
-      paymentStatus: initialPaymentStatus,
-      paymentRecord,
+      paymentStatus: 'Pending Verification',
       shippingAddress: address,
       createdAt: new Date().toISOString(),
       trackingNumber: `TCS-${Math.floor(10000000 + Math.random() * 90000000)}PK`,
       estimatedDelivery: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-      statusHistory: initialHistory,
-      sellerOrders: generatedSellerOrders
+      statusHistory: [{ status: 'Pending', timestamp: new Date().toLocaleString(), note: `Order placed via ${paymentMethod}` }],
     };
 
-    // If Supabase is active, persist to PostgreSQL
-    if (supabase) {
-      try {
-        await supabase.from('orders').insert({
-          id: newOrder.id,
-          user_id: currentUser?.id || null,
-          customer_name: address.fullName,
-          customer_email: address.email,
-          customer_phone: address.phone,
-          shipping_address: address.address,
-          city: address.city,
-          postal_code: address.postalCode,
-          total_amount: newOrder.totalAmount,
-          shipping_fee: newOrder.shippingFee,
-          discount_amount: newOrder.discountAmount,
-          status: newOrder.status,
-          payment_method: newOrder.paymentMethod,
-          payment_status: newOrder.paymentStatus,
-          tracking_number: newOrder.trackingNumber,
-          estimated_delivery: newOrder.estimatedDelivery,
-          status_history: newOrder.statusHistory
-        });
-
-        // Insert order items
-        const dbItems = newOrder.items.map(item => ({
-          order_id: newOrder.id,
-          product_id: item.productId,
-          product_name: item.productName,
-          product_image: item.productImage,
-          price: item.price,
-          quantity: item.quantity,
-          seller_id: item.sellerId,
-          seller_name: item.sellerName,
-          seller_order_id: item.sellerOrderId,
-          commission_rate: item.commissionRate,
-          commission_amount: item.commissionAmount
-        }));
-        await supabase.from('order_items').insert(dbItems);
-
-        // Insert seller sub-orders
-        for (const so of generatedSellerOrders) {
-          await supabase.from('seller_orders').insert({
-            id: so.id,
-            parent_order_id: so.parentOrderId,
-            seller_id: so.sellerId,
-            seller_store_name: so.sellerStoreName,
-            dispatch_city: so.dispatchCity,
-            subtotal_amount: so.subtotalAmount,
-            shipping_fee: so.shippingFee,
-            commission_rate: so.commissionRate,
-            commission_amount: so.commissionAmount,
-            seller_net_amount: so.sellerNetAmount,
-            status: so.status
-          });
-        }
-
-        // Insert commission ledgers
-        for (const cl of generatedLedgers) {
-          await supabase.from('commission_ledgers').insert({
-            seller_order_id: cl.sellerOrderId,
-            seller_id: cl.sellerId,
-            seller_store_name: cl.sellerStoreName,
-            subtotal: cl.subtotal,
-            commission_rate: cl.commissionRate,
-            platform_fee: cl.platformFee,
-            seller_payout_amount: cl.sellerPayoutAmount,
-            status: cl.status
-          });
-        }
-
-        if (paymentRecord) {
-          await supabase.from('payment_records').insert({
-            order_id: newOrder.id,
-            user_id: currentUser?.id || null,
-            method: paymentRecord.method,
-            amount: paymentRecord.amount,
-            status: paymentRecord.status,
-            transaction_reference: paymentRecord.transactionReference,
-            sender_account: paymentRecord.senderAccount,
-            customer_notes: paymentRecord.notes
-          });
-        }
-      } catch (err) {
-        console.warn('Supabase multi-vendor order insert fallback:', err);
-      }
-    }
-
     setOrders(prev => [newOrder, ...prev]);
-    setSellerOrders(prev => [...generatedSellerOrders, ...prev]);
-    setCommissionLedgers(prev => [...generatedLedgers, ...prev]);
     clearCart();
     setIsCheckoutModalOpen(false);
     setActiveTrackingOrderId(newOrder.id);
-    setActiveTab('tracking');
-
+    setIsTrackingModalOpen(true);
     return newOrder;
   };
 
-  // Vendor KYC Application
-  const applyForSeller = async (data: Omit<SellerProfile, 'id' | 'status' | 'rating' | 'totalCompletedOrders' | 'createdAt'>): Promise<{ success: boolean; message: string }> => {
-    const sellerId = currentUser?.id || `seller-${Date.now()}`;
-    const newSellerProfile: SellerProfile = {
-      ...data,
-      id: sellerId,
-      status: 'pending_approval',
-      rating: 5.0,
-      totalCompletedOrders: 0,
-      createdAt: new Date().toISOString()
-    };
+  const trackOrderById = async (orderId: string): Promise<{ order?: Order; error?: string }> => {
+    const cleanId = orderId.trim();
+    if (!cleanId) return { error: 'Please enter an Order ID.' };
 
-    setSellers(prev => [newSellerProfile, ...prev]);
-    if (currentUser) {
-      setCurrentUser(prev => prev ? {
-        ...prev,
-        role: 'seller',
-        isSeller: true,
-        sellerProfile: newSellerProfile
-      } : null);
+    const res = await djangoApi.trackOrder(cleanId);
+    if (res.ok && res.data.order) {
+      const normalized = normalizeOrderImages(res.data.order);
+      setOrders(prev => {
+        const exists = prev.some(o => o.id === normalized.id);
+        return exists ? prev.map(o => (o.id === normalized.id ? normalized : o)) : [normalized, ...prev];
+      });
+      setActiveTrackingOrderId(normalized.id);
+      return { order: normalized };
     }
 
-    if (supabase) {
-      try {
-        await supabase.from('seller_profiles').insert({
-          id: sellerId,
-          store_name: newSellerProfile.storeName,
-          store_slug: newSellerProfile.storeSlug,
-          store_phone: newSellerProfile.storePhone,
-          support_email: newSellerProfile.supportEmail,
-          city: newSellerProfile.city,
-          dispatch_address: newSellerProfile.dispatchAddress,
-          cnic_number: newSellerProfile.cnicNumber,
-          bank_name: newSellerProfile.bankName,
-          bank_account_title: newSellerProfile.bankAccountTitle,
-          bank_iban: newSellerProfile.bankIban,
-          status: 'pending_approval'
-        });
-      } catch (err) {
-        console.warn('Supabase seller profile insert fallback:', err);
+    const localMatch = orders.find(o => o.id.toLowerCase() === cleanId.toLowerCase()) ||
+      INITIAL_ORDERS.find(o => o.id.toLowerCase() === cleanId.toLowerCase());
+    if (localMatch && !isDjangoConnected) {
+      return { order: localMatch };
+    }
+
+    return { error: res.data.error || `No order found matching "${cleanId}".` };
+  };
+
+  const applyForSeller = async (
+    data: Omit<SellerProfile, 'id' | 'status' | 'rating' | 'totalCompletedOrders' | 'createdAt'>
+  ): Promise<{ success: boolean; message: string }> => {
+    const res = await djangoApi.applySeller(data);
+    if (res.ok && res.data.seller) {
+      const createdSeller = res.data.seller;
+      setSellers(prev => [createdSeller, ...prev]);
+      if (currentUser) {
+        setCurrentUser(prev =>
+          prev
+            ? {
+                ...prev,
+                role: prev.isAdmin ? 'admin' : 'seller',
+                isSeller: true,
+                sellerProfile: createdSeller,
+              }
+            : null
+        );
       }
+      setIsSellerModalOpen(false);
+      setActiveTabState('seller-portal');
+      return { success: true, message: res.data.message || 'Seller application submitted for review.' };
     }
-
-    setIsSellerModalOpen(false);
-    setActiveTab('seller-portal');
-    return { 
-      success: true, 
-      message: 'Seller application submitted! Our administrator is verifying your CNIC and bank details.' 
+    return {
+      success: false,
+      message: res.data.error || 'Could not submit seller application. Please check all required fields.',
     };
   };
 
-  // Seller Updates Sub-Order Status & Courier Tracking
   const updateSubOrderStatus = async (
-    subOrderId: string, 
-    status: SubOrderStatus, 
-    courierName?: string, 
+    subOrderId: string,
+    status: SubOrderStatus,
+    courierName?: string,
     trackingNumber?: string
   ): Promise<{ success: boolean; message: string }> => {
-    const now = new Date().toISOString();
-    // Escrow clearance: 7 days post-delivery
-    const escrowDate = status === 'delivered' ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() : undefined;
-
-    setSellerOrders(prev => prev.map(so => {
-      if (so.id === subOrderId) {
-        return {
-          ...so,
-          status,
-          courierName: courierName || so.courierName,
-          trackingNumber: trackingNumber || so.trackingNumber,
-          dispatchedAt: status === 'shipped' ? now : so.dispatchedAt,
-          deliveredAt: status === 'delivered' ? now : so.deliveredAt,
-          escrowReleaseDate: escrowDate || so.escrowReleaseDate,
-          updatedAt: now
-        };
-      }
-      return so;
-    }));
-
-    // Sync sub-order change back into parent order
-    setOrders(prev => prev.map(ord => {
-      if (ord.sellerOrders?.some(so => so.id === subOrderId)) {
-        const updatedSubs = ord.sellerOrders.map(so => {
-          if (so.id === subOrderId) {
-            return {
-              ...so,
-              status,
-              courierName: courierName || so.courierName,
-              trackingNumber: trackingNumber || so.trackingNumber,
-              dispatchedAt: status === 'shipped' ? now : so.dispatchedAt,
-              deliveredAt: status === 'delivered' ? now : so.deliveredAt,
-              escrowReleaseDate: escrowDate || so.escrowReleaseDate,
-              updatedAt: now
-            };
-          }
-          return so;
-        });
-
-        // If all sub-orders are delivered, flip parent order to Delivered
-        const allDelivered = updatedSubs.every(so => so.status === 'delivered');
-        const anyShipped = updatedSubs.some(so => so.status === 'shipped' || so.status === 'delivered');
-
-        return {
-          ...ord,
-          status: allDelivered ? 'Delivered' : anyShipped ? 'Shipped' : ord.status,
-          sellerOrders: updatedSubs
-        };
-      }
-      return ord;
-    }));
-
-    // If delivered, update commission ledger availability date
-    if (status === 'delivered' && escrowDate) {
-      setCommissionLedgers(prev => prev.map(cl => {
-        if (cl.sellerOrderId === subOrderId) {
-          return {
-            ...cl,
-            availableAt: escrowDate
-          };
-        }
-        return cl;
-      }));
+    const res = await djangoApi.updateSubOrderStatus(subOrderId, { status, courierName, trackingNumber });
+    if (res.ok && res.data.sellerOrder) {
+      await refreshFromDjango();
+      return { success: true, message: `Sub-order ${subOrderId} status updated to ${status}.` };
     }
-
-    if (supabase) {
-      try {
-        await supabase.from('seller_orders').update({
-          status,
-          courier_name: courierName || undefined,
-          tracking_number: trackingNumber || undefined,
-          dispatched_at: status === 'shipped' ? now : undefined,
-          delivered_at: status === 'delivered' ? now : undefined,
-          escrow_release_date: escrowDate || undefined,
-          updated_at: now
-        }).eq('id', subOrderId);
-      } catch (err) {
-        console.warn('Supabase sub-order update fallback:', err);
-      }
-    }
-
-    return { success: true, message: `Sub-order ${subOrderId} status updated to ${status}.` };
+    return { success: false, message: res.data.error || 'Not authorized or unable to update parcel status.' };
   };
 
-  // Admin Approves Seller Application
-  const approveSellerKYC = async (sellerId: string): Promise<{ success: boolean }> => {
-    setSellers(prev => prev.map(s => s.id === sellerId ? { ...s, status: 'approved' } : s));
-    if (supabase) {
-      supabase.from('seller_profiles').update({ status: 'approved' }).eq('id', sellerId).then();
+  const approveSellerKYC = async (sellerId: string): Promise<{ success: boolean; error?: string }> => {
+    const res = await djangoApi.adminSellerKyc(sellerId, { status: 'approved' });
+    if (res.ok) {
+      await refreshFromDjango();
+      return { success: true };
     }
-    return { success: true };
+    return { success: false, error: res.data.error || 'Failed to approve seller.' };
   };
 
-  // Admin Rejects Seller Application
-  const rejectSellerKYC = async (sellerId: string, reason: string): Promise<{ success: boolean }> => {
-    setSellers(prev => prev.map(s => s.id === sellerId ? { ...s, status: 'rejected', rejectionReason: reason } : s));
-    if (supabase) {
-      supabase.from('seller_profiles').update({ status: 'rejected', rejection_reason: reason }).eq('id', sellerId).then();
+  const rejectSellerKYC = async (sellerId: string, reason: string): Promise<{ success: boolean; error?: string }> => {
+    const res = await djangoApi.adminSellerKyc(sellerId, { status: 'rejected', reason });
+    if (res.ok) {
+      await refreshFromDjango();
+      return { success: true };
     }
-    return { success: true };
+    return { success: false, error: res.data.error || 'Failed to reject seller.' };
   };
 
-  // Admin Records 1Link / IBFT Payout to Seller
-  const recordSellerPayout = async (sellerId: string, amount: number, ibftReference: string, notes?: string): Promise<{ success: boolean }> => {
-    const seller = sellers.find(s => s.id === sellerId);
-    if (!seller) return { success: false };
-
-    const newPayout: SellerPayout = {
-      id: `payout-${Date.now()}`,
-      sellerId,
-      sellerStoreName: seller.storeName,
-      amount,
-      bankName: seller.bankName,
-      bankAccountTitle: seller.bankAccountTitle,
-      bankIban: seller.bankIban,
-      ibftReference,
-      processedAt: new Date().toISOString(),
-      notes: notes || 'Settlement via 1Link IBFT'
-    };
-
-    setSellerPayouts(prev => [newPayout, ...prev]);
-
-    // Mark matched available ledgers as settled_paid
-    setCommissionLedgers(prev => prev.map(cl => {
-      if (cl.sellerId === sellerId && cl.status === 'available_for_payout') {
-        return {
-          ...cl,
-          status: 'settled_paid',
-          settledAt: new Date().toISOString(),
-          payoutReference: ibftReference
-        };
-      }
-      return cl;
-    }));
-
-    if (supabase) {
-      supabase.from('seller_payouts').insert({
-        seller_id: sellerId,
-        seller_store_name: seller.storeName,
-        amount,
-        bank_name: seller.bankName,
-        bank_account_title: seller.bankAccountTitle,
-        bank_iban: seller.bankIban,
-        ibft_reference: ibftReference,
-        notes: notes || 'Settlement via 1Link IBFT'
-      }).then();
+  const recordSellerPayout = async (
+    sellerId: string,
+    amount: number,
+    ibftReference: string,
+    notes?: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    const res = await djangoApi.adminRecordPayout({ sellerId, amount, ibftReference, notes });
+    if (res.ok) {
+      await refreshFromDjango();
+      return { success: true };
     }
-
-    return { success: true };
+    return { success: false, error: res.data.error || 'Failed to record seller payout.' };
   };
 
-  // Auto-mature escrow ledgers where 7 days have passed post-delivery
-  const matureEscrowLedgers = () => {
-    const now = new Date();
-    setCommissionLedgers(prev => prev.map(cl => {
-      if (cl.status === 'held_escrow' && cl.availableAt && new Date(cl.availableAt) <= now) {
-        return {
-          ...cl,
-          status: 'available_for_payout'
-        };
-      }
-      return cl;
-    }));
+  const matureEscrowLedgers = async (): Promise<{ success: boolean; maturedCount?: number; error?: string }> => {
+    const res = await djangoApi.adminMatureEscrow();
+    if (res.ok) {
+      await refreshFromDjango();
+      return { success: true, maturedCount: res.data.maturedCount ?? 0 };
+    }
+    return { success: false, error: res.data.error || 'Unable to check escrow maturation.' };
   };
 
-  // Quick switch role for testing
   const switchUserRole = (role: UserRole) => {
-    setCurrentUser(prev => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        role,
-        isAdmin: role === 'admin',
-        isSeller: role === 'seller',
-        sellerProfile: role === 'seller' ? (prev.sellerProfile || sellers[0]) : prev.sellerProfile
-      };
-    });
     if (role === 'admin') {
       setIsAdminMode(true);
-      setActiveTab('admin');
+      setActiveTabState('admin');
+    } else if (role === 'rider') {
+      setIsAdminMode(false);
+      setActiveTabState('rider-portal');
     } else if (role === 'seller') {
       setIsAdminMode(false);
-      setActiveTab('seller-portal');
+      setActiveTabState('seller-portal');
     } else {
       setIsAdminMode(false);
-      setActiveTab('store');
+      setActiveTabState('store');
     }
   };
 
-  // Submit manual payment transaction reference (TRX ID)
+  const mergeOrderDeliveryAssignments = useCallback((orderId: string, assignments: DeliveryAssignment[]) => {
+    setOrders(prev =>
+      prev.map(o => (o.id.toLowerCase() === orderId.toLowerCase() ? { ...o, deliveryAssignments: assignments } : o))
+    );
+  }, []);
+
   const submitPaymentProof = async (
-    orderId: string, 
-    transactionReference: string, 
-    senderAccount?: string, 
+    orderId: string,
+    transactionReference: string,
+    senderAccount?: string,
     notes?: string
   ): Promise<{ success: boolean; message: string }> => {
-    const timestamp = new Date().toLocaleString([], { hour12: false });
-    
-    setOrders(prev => prev.map(ord => {
-      if (ord.id === orderId) {
-        const updatedRecord: PaymentRecord = {
-          id: ord.paymentRecord?.id || `pay-${Date.now().toString().slice(-6)}`,
-          orderId,
-          method: ord.paymentMethod,
-          amount: ord.totalAmount,
-          status: 'Pending Verification',
-          transactionReference,
-          senderAccount: senderAccount || '',
-          notes: notes || '',
-          submittedAt: new Date().toISOString()
-        };
-
-        return {
-          ...ord,
-          paymentRecord: updatedRecord,
-          paymentStatus: 'Pending Verification',
-          statusHistory: [
-            ...ord.statusHistory,
-            {
-              status: ord.status,
-              timestamp,
-              note: `Customer submitted transaction reference (${transactionReference}) for verification.`
-            }
-          ]
-        };
-      }
-      return ord;
-    }));
-
-    // If Supabase active, update database
-    if (supabase) {
-      try {
-        await supabase.from('payment_records').upsert({
-          order_id: orderId,
-          user_id: currentUser?.id || null,
-          method: 'Bank / Wallet Transfer',
-          amount: orders.find(o => o.id === orderId)?.totalAmount || 0,
-          status: 'Pending Verification',
-          transaction_reference: transactionReference,
-          sender_account: senderAccount || null,
-          customer_notes: notes || null,
-          submitted_at: new Date().toISOString()
-        });
-      } catch (e) {
-        console.warn('Error updating payment in Supabase:', e);
-      }
+    const res = await djangoApi.submitPaymentProof(orderId, { transactionReference, senderAccount, notes });
+    if (res.ok && res.data.order) {
+      const updated = normalizeOrderImages(res.data.order);
+      setOrders(prev => prev.map(o => (o.id === updated.id ? updated : o)));
+      return { success: true, message: res.data.message || 'Transaction reference submitted for verification.' };
     }
+    return { success: false, message: res.data.error || 'Failed to submit transaction reference.' };
+  };
 
-    return { 
-      success: true, 
-      message: 'Transaction reference submitted successfully. Our accounting team will verify it shortly.' 
+  const verifyPaymentRecord = async (orderId: string, isApproved: boolean, adminNotes?: string): Promise<{ success: boolean; error?: string }> => {
+    const res = await djangoApi.adminVerifyPayment(orderId, { isApproved, adminNotes });
+    if (res.ok) {
+      await refreshFromDjango();
+      return { success: true };
+    }
+    return { success: false, error: res.data.error || 'Unable to verify payment record.' };
+  };
+
+  const updateOrderStatus = async (orderId: string, newStatus: OrderStatus, note?: string): Promise<{ success: boolean; error?: string }> => {
+    const res = await djangoApi.adminUpdateOrderStatus(orderId, { status: newStatus, note });
+    if (res.ok) {
+      await refreshFromDjango();
+      return { success: true };
+    }
+    return { success: false, error: res.data.error || 'Unable to update order status.' };
+  };
+
+  const addProduct = async (newProduct: Omit<Product, 'id'>): Promise<{ success: boolean; error?: string }> => {
+    const res = await djangoApi.adminCreateProduct(newProduct);
+    if (res.ok) {
+      await refreshFromDjango();
+      return { success: true };
+    }
+    return { success: false, error: res.data.error || 'Unable to add product.' };
+  };
+
+  const editProduct = async (productId: string, updatedFields: Partial<Product>): Promise<{ success: boolean; error?: string }> => {
+    const res = await djangoApi.adminEditProduct(productId, updatedFields);
+    if (res.ok) {
+      await refreshFromDjango();
+      return { success: true };
+    }
+    return { success: false, error: res.data.error || 'Unable to update product.' };
+  };
+
+  const deleteProduct = async (productId: string): Promise<{ success: boolean; error?: string }> => {
+    const res = await djangoApi.adminDeleteProduct(productId);
+    if (res.ok) {
+      setCart(prev => prev.filter(item => item.product.id !== productId));
+      await refreshFromDjango();
+      return { success: true };
+    }
+    return { success: false, error: res.data.error || 'Unable to delete product.' };
+  };
+
+  const updateInventoryStock = async (productId: string, newStock: number, newPrice?: number): Promise<{ success: boolean; error?: string }> => {
+    const res = await djangoApi.adminEditProduct(productId, {
+      stock: Math.max(0, newStock),
+      ...(newPrice !== undefined ? { price: newPrice } : {}),
+    });
+    if (res.ok) {
+      await refreshFromDjango();
+      return { success: true };
+    }
+    return { success: false, error: res.data.error || 'Unable to update inventory stock.' };
+  };
+
+  const addCategory = async (
+    name: string,
+    description: string,
+    parentId?: string | null
+  ): Promise<{ success: boolean; error?: string }> => {
+    const res = await djangoApi.adminCreateCategory({ name, description, parentId });
+    if (res.ok) {
+      await refreshFromDjango();
+      return { success: true };
+    }
+    return { success: false, error: res.data.error || 'Unable to create category.' };
+  };
+
+  const submitContactInquiry = async (payload: {
+    name: string;
+    email: string;
+    phone?: string;
+    vehicleInfo?: string;
+    subject: string;
+    message: string;
+  }) => {
+    const res = await djangoApi.submitContact(payload);
+    if (res.ok && res.data.success) {
+      return {
+        success: true,
+        message: res.data.message,
+        inquiryId: res.data.inquiry?.id,
+      };
+    }
+    return {
+      success: false,
+      error: res.data.error || 'Could not submit inquiry right now. Please try again.',
     };
-  };
-
-  // Admin verifies payment record
-  const verifyPaymentRecord = async (orderId: string, isApproved: boolean, adminNotes?: string) => {
-    const timestamp = new Date().toLocaleString([], { hour12: false });
-    const newStatus: PaymentStatus = isApproved ? 'Paid' : 'Failed';
-    const newOrderStatus: OrderStatus = isApproved ? 'Confirmed' : 'Pending';
-
-    setOrders(prev => prev.map(ord => {
-      if (ord.id === orderId) {
-        const updatedRecord: PaymentRecord = {
-          id: ord.paymentRecord?.id || `pay-${Date.now().toString().slice(-6)}`,
-          orderId,
-          method: ord.paymentMethod,
-          amount: ord.totalAmount,
-          status: newStatus,
-          transactionReference: ord.paymentRecord?.transactionReference,
-          senderAccount: ord.paymentRecord?.senderAccount,
-          notes: adminNotes || ord.paymentRecord?.notes,
-          submittedAt: ord.paymentRecord?.submittedAt || new Date().toISOString(),
-          verifiedAt: new Date().toISOString(),
-          verifiedBy: currentUser?.name || 'Administrator'
-        };
-
-        return {
-          ...ord,
-          status: isApproved ? newOrderStatus : ord.status,
-          paymentStatus: newStatus,
-          paymentRecord: updatedRecord,
-          statusHistory: [
-            ...ord.statusHistory,
-            {
-              status: isApproved ? newOrderStatus : ord.status,
-              timestamp,
-              note: isApproved 
-                ? `Payment verified & approved by store admin (${adminNotes || 'Funds verified in business account'}).`
-                : `Payment proof rejected: ${adminNotes || 'Invalid transaction ID or mismatch'}. Action required.`
-            }
-          ]
-        };
-      }
-      return ord;
-    }));
-
-    if (supabase) {
-      try {
-        await supabase.from('orders').update({
-          payment_status: newStatus,
-          status: isApproved ? newOrderStatus : undefined
-        }).eq('id', orderId);
-
-        await supabase.from('payment_records').update({
-          status: newStatus,
-          admin_notes: adminNotes || null,
-          verified_at: new Date().toISOString(),
-          verified_by: currentUser?.name || 'Store Administrator'
-        }).eq('order_id', orderId);
-      } catch (e) {
-        console.warn('Supabase payment verification update:', e);
-      }
-    }
-
-    return { success: true };
-  };
-
-  // Admin Order Status Update
-  const updateOrderStatus = (orderId: string, newStatus: OrderStatus, note?: string) => {
-    setOrders(prev => 
-      prev.map(ord => {
-        if (ord.id === orderId) {
-          const timestamp = new Date().toLocaleString([], { hour12: false });
-          const statusNote = note || `Order status updated to ${newStatus} by store administrator`;
-          return {
-            ...ord,
-            status: newStatus,
-            paymentStatus: newStatus === 'Delivered' && ord.paymentMethod === 'Cash on Delivery (COD)' 
-              ? 'Paid' 
-              : ord.paymentStatus,
-            statusHistory: [
-              ...ord.statusHistory,
-              { status: newStatus, timestamp, note: statusNote }
-            ]
-          };
-        }
-        return ord;
-      })
-    );
-
-    if (supabase) {
-      supabase.from('orders').update({
-        status: newStatus,
-        updated_at: new Date().toISOString()
-      }).eq('id', orderId).then();
-    }
-  };
-
-  // Admin Product Operations
-  const addProduct = (newProduct: Omit<Product, 'id'>) => {
-    const id = `prod-${Date.now().toString().slice(-5)}`;
-    const fullProduct: Product = {
-      ...newProduct,
-      id
-    };
-    setProducts(prev => [fullProduct, ...prev]);
-
-    if (supabase) {
-      supabase.from('products').insert({
-        id,
-        name: fullProduct.name,
-        category_id: fullProduct.category,
-        price: fullProduct.price,
-        original_price: fullProduct.originalPrice,
-        stock: fullProduct.stock,
-        image: fullProduct.image,
-        description: fullProduct.description,
-        features: fullProduct.features,
-        specifications: fullProduct.specifications,
-        compatible_vehicles: fullProduct.compatibleVehicles
-      }).then();
-    }
-  };
-
-  const editProduct = (productId: string, updatedFields: Partial<Product>) => {
-    setProducts(prev => 
-      prev.map(p => p.id === productId ? { ...p, ...updatedFields } : p)
-    );
-
-    if (supabase) {
-      supabase.from('products').update({
-        name: updatedFields.name,
-        price: updatedFields.price,
-        stock: updatedFields.stock,
-        description: updatedFields.description,
-        updated_at: new Date().toISOString()
-      }).eq('id', productId).then();
-    }
-  };
-
-  const deleteProduct = (productId: string) => {
-    setProducts(prev => prev.filter(p => p.id !== productId));
-    setCart(prev => prev.filter(item => item.product.id !== productId));
-
-    if (supabase) {
-      supabase.from('products').delete().eq('id', productId).then();
-    }
-  };
-
-  const updateInventoryStock = (productId: string, newStock: number, newPrice?: number) => {
-    setProducts(prev => 
-      prev.map(p => {
-        if (p.id === productId) {
-          return {
-            ...p,
-            stock: Math.max(0, newStock),
-            price: newPrice !== undefined ? newPrice : p.price
-          };
-        }
-        return p;
-      })
-    );
-
-    if (supabase) {
-      supabase.from('products').update({
-        stock: Math.max(0, newStock),
-        price: newPrice !== undefined ? newPrice : undefined,
-        updated_at: new Date().toISOString()
-      }).eq('id', productId).then();
-    }
-  };
-
-  const addCategory = (name: string, description: string) => {
-    const id = name.toLowerCase().replace(/[^a-z0-9]/g, '-') as CategoryId;
-    const newCat: Category = { id, name, description };
-    setCategories(prev => [...prev, newCat]);
-
-    if (supabase) {
-      supabase.from('categories').insert({
-        id,
-        name,
-        description
-      }).then();
-    }
   };
 
   const resetAllDemoData = () => {
-    localStorage.removeItem('mesam_products');
-    localStorage.removeItem('mesam_categories');
-    localStorage.removeItem('mesam_cart');
-    localStorage.removeItem('mesam_orders');
-    localStorage.removeItem('mesam_user');
-    setProducts(INITIAL_PRODUCTS);
-    setCategories(CATEGORIES);
-    setCart([]);
-    setOrders(INITIAL_ORDERS);
-    setCurrentUser(INITIAL_USER);
+    djangoApi.adminResetDemo().then(() => {
+      localStorage.removeItem('mesam_cart');
+      setCart([]);
+      refreshFromDjango();
+    });
   };
 
   return (
@@ -1308,6 +899,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       value={{
         products,
         categories,
+        allCategories,
+        totalProductsCount,
+        catalogBrands,
         cart,
         orders,
         currentUser,
@@ -1321,10 +915,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         isCheckoutModalOpen,
         isAuthModalOpen,
         isSellerModalOpen,
+        isTrackingModalOpen,
+        isAccountModalOpen,
         activeTrackingOrderId,
         cartTotal,
         cartItemCount,
+        appliedPromo,
+        setAppliedPromo,
         isSupabaseActive,
+        isDjangoConnected,
+        adminClaimed,
+        envPasscodeConfigured,
         sellers,
         sellerOrders,
         commissionLedgers,
@@ -1340,11 +941,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setIsCheckoutModalOpen,
         setIsAuthModalOpen,
         setIsSellerModalOpen,
+        setIsTrackingModalOpen,
+        setIsAccountModalOpen,
         setActiveTrackingOrderId,
+        scrollToSection,
         signIn,
         signUp,
         signOut,
         resetPassword,
+        claimAdminAccount,
         updateUserProfile,
         switchUserRole,
         applyForSeller,
@@ -1357,16 +962,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updateCartQuantity,
         removeFromCart,
         clearCart,
+        refreshCatalog: refreshFromDjango,
         placeOrder,
+        trackOrderById,
         submitPaymentProof,
         verifyPaymentRecord,
         updateOrderStatus,
+        mergeOrderDeliveryAssignments,
+        submitContactInquiry,
         addProduct,
         editProduct,
         deleteProduct,
         updateInventoryStock,
         addCategory,
-        resetAllDemoData
+        resetAllDemoData,
       }}
     >
       {children}

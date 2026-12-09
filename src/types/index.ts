@@ -1,18 +1,36 @@
-export type CategoryId = 
-  | 'interior'
-  | 'exterior'
-  | 'cleaning'
-  | 'safety'
-  | 'electronics'
-  | 'storage'
-  | 'lighting'
-  | 'car-care';
+export type CategoryId = string;
 
 export interface Category {
   id: CategoryId;
   name: string;
   description: string;
-  itemCount?: number;
+  parentId?: string | null;
+  displayOrder?: number;
+  isActive?: boolean;
+  itemCount?: number | null;
+  subcategories?: Category[];
+}
+
+export interface VehicleCompatibilityRow {
+  id?: number;
+  make: string;
+  model: string;
+  yearFrom?: number | null;
+  yearTo?: number | null;
+  isUniversal?: boolean;
+  notes?: string;
+}
+
+export interface ProductVariation {
+  id: string;
+  sku: string;
+  name: string;
+  attributes: Record<string, string>;
+  price: number;
+  originalPrice?: number | null;
+  stock: number;
+  image?: string;
+  isActive?: boolean;
 }
 
 export type SellerStatus = 'pending_approval' | 'approved' | 'suspended' | 'rejected';
@@ -38,18 +56,27 @@ export interface SellerProfile {
 
 export interface Product {
   id: string;
+  sku?: string;
   name: string;
+  brand?: string;
   category: CategoryId;
+  categoryName?: string;
+  subcategory?: string | null;
+  subcategoryName?: string | null;
   price: number;
-  originalPrice?: number;
+  originalPrice?: number | null;
   stock: number;
   image: string;
+  images?: string[];
   rating: number;
   reviewCount: number;
   description: string;
   features: string[];
   specifications: Record<string, string>;
   compatibleVehicles?: string[];
+  vehicleCompatibilities?: VehicleCompatibilityRow[];
+  hasVariations?: boolean;
+  variations?: ProductVariation[];
   isFeatured?: boolean;
   sellerId?: string;
   sellerName?: string;
@@ -60,6 +87,7 @@ export interface Product {
 export interface CartItem {
   product: Product;
   quantity: number;
+  variation?: ProductVariation;
 }
 
 export type OrderStatus = 'Pending' | 'Confirmed' | 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled';
@@ -74,6 +102,9 @@ export interface OrderItem {
   productId: string;
   productName: string;
   productImage: string;
+  variationId?: string | null;
+  variationName?: string | null;
+  sku?: string;
   price: number;
   quantity: number;
   sellerId?: string;
@@ -165,6 +196,118 @@ export interface SellerPayout {
   notes?: string;
 }
 
+export type DeliveryMode = 'unassigned' | 'own_rider' | 'third_party_courier';
+
+export type DeliveryAssignmentStatus =
+  | 'assigned'
+  | 'accepted'
+  | 'picked_up'
+  | 'in_transit'
+  | 'arrived'
+  | 'delivered'
+  | 'cancelled'
+  | 'reassigned';
+
+export type CourierProviderSlug = 'tcs' | 'leopards' | 'trax' | 'postex' | 'manual';
+
+export interface RiderProfile {
+  id: string;
+  userId: string;
+  name: string;
+  email?: string;
+  phone: string;
+  vehicleType: 'bike' | 'car' | 'van';
+  vehiclePlate: string;
+  city: string;
+  isVerified: boolean;
+  isAvailable: boolean;
+  createdAt: string;
+}
+
+export interface RiderLocationPoint {
+  latitude: number;
+  longitude: number;
+  accuracyMeters: number | null;
+  speedMps: number | null;
+  headingDeg: number | null;
+  clientTimestamp: string;
+  updatedAt: string;
+  sequence: number;
+}
+
+export interface DeliveryHistoryEntry {
+  id: number;
+  status: string;
+  actorRole: string;
+  note: string;
+  timestamp: string;
+}
+
+export interface CourierTrackingInfo {
+  id: string;
+  providerSlug: CourierProviderSlug;
+  courierName: string;
+  trackingNumber: string;
+  trackingUrl: string;
+  externalStatus: string;
+  normalizedStatus: string;
+  verifiedLat: number | null;
+  verifiedLng: number | null;
+  coordinatesVerified: boolean;
+  estimatedArrival: string | null;
+  lastSyncedAt: string | null;
+  rawSummary?: Record<string, any>;
+}
+
+export interface DeliveryCustomerDetails {
+  fullName: string;
+  phone: string;
+  address: string;
+  city: string;
+  postalCode?: string;
+  notes?: string;
+  paymentMethod: string;
+  paymentStatus: string;
+  totalAmount: number;
+  itemsSummary: { productName: string; quantity: number }[];
+}
+
+export interface DeliveryAssignment {
+  id: string;
+  orderId: string;
+  sellerOrderId: string | null;
+  deliveryMode: DeliveryMode;
+  status: DeliveryAssignmentStatus;
+  gpsSharingActive: boolean;
+  isActiveForRider: boolean;
+  rider: RiderProfile | null;
+  currentLocation: RiderLocationPoint | null;
+  destination: {
+    lat: number | null;
+    lng: number | null;
+    label: string;
+  };
+  estimatedArrival: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  courierTracking: CourierTrackingInfo | null;
+  history: DeliveryHistoryEntry[];
+  customer: DeliveryCustomerDetails | null;
+}
+
+export interface CourierWebhookEventLog {
+  id: string;
+  providerSlug: string;
+  externalEventId: string;
+  trackingNumber: string;
+  signatureValid: boolean;
+  processingStatus: string;
+  receivedAt: string;
+}
+
 export interface Order {
   id: string;
   userId: string;
@@ -186,9 +329,10 @@ export interface Order {
   trackingNumber?: string;
   estimatedDelivery?: string;
   sellerOrders?: SellerOrder[];
+  deliveryAssignments?: DeliveryAssignment[];
 }
 
-export type UserRole = 'customer' | 'seller' | 'admin';
+export type UserRole = 'customer' | 'seller' | 'rider' | 'admin';
 
 export interface CustomerUser {
   id: string;
@@ -201,7 +345,9 @@ export interface CustomerUser {
   isAdmin?: boolean;
   role?: UserRole;
   isSeller?: boolean;
+  isRider?: boolean;
   sellerProfile?: SellerProfile;
+  riderProfile?: RiderProfile | null;
   savedOrdersCount?: number;
 }
 

@@ -1,26 +1,25 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
-import { 
-  X, 
-  Lock, 
-  Mail, 
-  User, 
-  Phone, 
-  ArrowRight, 
-  ShieldCheck, 
-  AlertCircle, 
-  CheckCircle2, 
-  KeyRound 
+import {
+  X,
+  Lock,
+  Mail,
+  User,
+  Phone,
+  ArrowRight,
+  ShieldCheck,
+  AlertCircle,
+  CheckCircle2,
+  KeyRound
 } from 'lucide-react';
 
 export const AuthModal: React.FC = () => {
-  const { 
-    isAuthModalOpen, 
-    setIsAuthModalOpen, 
-    signIn, 
-    signUp, 
+  const {
+    isAuthModalOpen,
+    setIsAuthModalOpen,
+    signIn,
+    signUp,
     resetPassword,
-    currentUser,
     isSupabaseActive
   } = useStore();
 
@@ -32,6 +31,15 @@ export const AuthModal: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  useEffect(() => {
+    if (!isAuthModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsAuthModalOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isAuthModalOpen, setIsAuthModalOpen]);
 
   if (!isAuthModalOpen) return null;
 
@@ -77,55 +85,49 @@ export const AuthModal: React.FC = () => {
     }
   };
 
-  const handleQuickDemoCustomer = () => {
-    setEmail('customer@mesam.pk');
-    setPassword('customer123');
-    setFullName('Mesam Ali');
-    setPhone('+92 300 1234567');
-  };
-
-  const handleQuickDemoAdmin = () => {
-    setEmail('admin@mesam.pk');
-    setPassword('admin123');
-    setFullName('Store Administrator');
-    setPhone('+92 300 9999999');
-  };
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
-      <div 
-        className="relative w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden shadow-2xl my-6"
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Account sign in and registration"
+      onClick={() => setIsAuthModalOpen(false)}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0D0C]/75 backdrop-blur-sm overflow-y-auto"
+    >
+      <div
+        className="relative w-full max-w-md bg-[#FFFFFF] text-[#0B0D0C] border border-[#E3E7E0] rounded-2xl overflow-hidden shadow-2xl my-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-5 border-b border-neutral-800 bg-neutral-950 flex items-center justify-between">
+        <div className="p-5 bg-[#0B0D0C] text-[#FFFFFF] flex items-center justify-between">
           <div>
-            <div className="flex items-center gap-2 text-xs font-mono text-cyan-400">
+            <div className="flex items-center gap-2 text-xs font-mono text-[#75B900]">
               <span>MESAM ENTERPRISES</span>
-              <span aria-hidden="true">·</span>
-              <span>{isSupabaseActive ? 'SECURE SUPABASE AUTH' : 'CUSTOMER PORTAL'}</span>
+              <span aria-hidden="true" className="text-[#4F5651]">·</span>
+              <span className="text-[#D5DBD2]">{isSupabaseActive ? 'SECURE AUTH' : 'CUSTOMER PORTAL'}</span>
             </div>
-            <h2 className="text-lg font-bold text-white mt-0.5">
+            <h2 className="text-lg font-display font-bold text-[#FFFFFF] mt-0.5">
               {mode === 'signin' && 'Sign In to Your Account'}
               {mode === 'signup' && 'Create Customer Account'}
               {mode === 'forgot' && 'Reset Your Password'}
             </h2>
           </div>
           <button
+            type="button"
             onClick={() => setIsAuthModalOpen(false)}
-            className="p-1.5 text-neutral-400 hover:text-white rounded-lg hover:bg-neutral-800 transition-colors cursor-pointer"
+            className="p-1.5 text-[#D5DBD2] hover:text-[#FFFFFF] rounded-lg hover:bg-[#171A18] transition-colors cursor-pointer"
+            aria-label="Close sign in dialog"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex border-b border-neutral-800 bg-neutral-950/60 p-1 text-xs">
+        <div className="flex border-b border-[#E3E7E0] bg-[#F3F5F2] p-1 text-xs">
           <button
             type="button"
             onClick={() => { setMode('signin'); setErrorMsg(''); setSuccessMsg(''); }}
             className={`flex-1 py-2 font-medium rounded-lg transition-colors cursor-pointer ${
-              mode === 'signin' ? 'bg-neutral-800 text-white font-bold' : 'text-neutral-400 hover:text-white'
+              mode === 'signin' ? 'bg-[#FFFFFF] text-[#0B0D0C] font-bold shadow-xs' : 'text-[#4E5550] hover:text-[#0B0D0C]'
             }`}
           >
             Sign In
@@ -134,7 +136,7 @@ export const AuthModal: React.FC = () => {
             type="button"
             onClick={() => { setMode('signup'); setErrorMsg(''); setSuccessMsg(''); }}
             className={`flex-1 py-2 font-medium rounded-lg transition-colors cursor-pointer ${
-              mode === 'signup' ? 'bg-neutral-800 text-white font-bold' : 'text-neutral-400 hover:text-white'
+              mode === 'signup' ? 'bg-[#FFFFFF] text-[#0B0D0C] font-bold shadow-xs' : 'text-[#4E5550] hover:text-[#0B0D0C]'
             }`}
           >
             Register
@@ -143,15 +145,15 @@ export const AuthModal: React.FC = () => {
 
         <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4">
           {errorMsg && (
-            <div className="p-3 rounded-lg bg-rose-950/60 border border-rose-800 text-xs text-rose-300 flex items-start gap-2">
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-300 text-xs text-rose-800 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {successMsg && (
-            <div className="p-3 rounded-lg bg-emerald-950/60 border border-emerald-800 text-xs text-emerald-300 flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="p-3 rounded-lg bg-[#F3F5F2] border border-[#75B900] text-xs text-[#0B0D0C] flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#4A7700]" />
               <span>{successMsg}</span>
             </div>
           )}
@@ -159,30 +161,30 @@ export const AuthModal: React.FC = () => {
           {mode === 'signup' && (
             <>
               <div>
-                <label className="block text-xs font-medium text-neutral-300 mb-1">Full Name *</label>
+                <label className="block text-xs font-medium text-[#373D39] mb-1">Full Name *</label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <User className="w-4 h-4 text-[#5B635E] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="e.g. Mesam Ali"
-                    className="w-full bg-neutral-950 border border-neutral-700 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-cyan-500"
+                    className="w-full bg-[#F3F5F2] border border-[#D7DDD3] rounded-lg pl-9 pr-3 py-2 text-xs text-[#0B0D0C] placeholder-[#7D8680] focus:outline-none focus:border-[#75B900] focus:bg-[#FFFFFF]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-neutral-300 mb-1">Phone Number (Optional)</label>
+                <label className="block text-xs font-medium text-[#373D39] mb-1">Phone Number (Optional)</label>
                 <div className="relative">
-                  <Phone className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Phone className="w-4 h-4 text-[#5B635E] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="e.g. 0300 1234567"
-                    className="w-full bg-neutral-950 border border-neutral-700 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-cyan-500"
+                    className="w-full bg-[#F3F5F2] border border-[#D7DDD3] rounded-lg pl-9 pr-3 py-2 text-xs text-[#0B0D0C] placeholder-[#7D8680] focus:outline-none focus:border-[#75B900] focus:bg-[#FFFFFF]"
                   />
                 </div>
               </div>
@@ -190,16 +192,16 @@ export const AuthModal: React.FC = () => {
           )}
 
           <div>
-            <label className="block text-xs font-medium text-neutral-300 mb-1">Email Address *</label>
+            <label className="block text-xs font-medium text-[#373D39] mb-1">Email Address *</label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Mail className="w-4 h-4 text-[#5B635E] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
-                className="w-full bg-neutral-950 border border-neutral-700 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-cyan-500"
+                className="w-full bg-[#F3F5F2] border border-[#D7DDD3] rounded-lg pl-9 pr-3 py-2 text-xs text-[#0B0D0C] placeholder-[#7D8680] focus:outline-none focus:border-[#75B900] focus:bg-[#FFFFFF]"
               />
             </div>
           </div>
@@ -207,19 +209,19 @@ export const AuthModal: React.FC = () => {
           {mode !== 'forgot' && (
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-medium text-neutral-300">Password *</label>
+                <label className="text-xs font-medium text-[#373D39]">Password *</label>
                 {mode === 'signin' && (
                   <button
                     type="button"
                     onClick={() => { setMode('forgot'); setErrorMsg(''); setSuccessMsg(''); }}
-                    className="text-[11px] text-cyan-400 hover:underline cursor-pointer"
+                    className="text-[11px] font-medium text-[#4A7700] hover:underline cursor-pointer"
                   >
                     Forgot Password?
                   </button>
                 )}
               </div>
               <div className="relative">
-                <Lock className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Lock className="w-4 h-4 text-[#5B635E] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="password"
                   required
@@ -227,7 +229,7 @@ export const AuthModal: React.FC = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Minimum 6 characters"
-                  className="w-full bg-neutral-950 border border-neutral-700 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-cyan-500 font-mono"
+                  className="w-full bg-[#F3F5F2] border border-[#D7DDD3] rounded-lg pl-9 pr-3 py-2 text-xs text-[#0B0D0C] placeholder-[#7D8680] focus:outline-none focus:border-[#75B900] focus:bg-[#FFFFFF] font-mono"
                 />
               </div>
             </div>
@@ -236,7 +238,7 @@ export const AuthModal: React.FC = () => {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full py-2.5 px-4 bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-neutral-950 font-bold text-xs rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-md"
+            className="w-full py-2.5 px-4 bg-[#75B900] hover:bg-[#66A300] disabled:opacity-50 text-[#0B0D0C] font-bold text-xs rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             {isLoading ? (
               <span>Processing...</span>
@@ -262,31 +264,14 @@ export const AuthModal: React.FC = () => {
             <button
               type="button"
               onClick={() => setMode('signin')}
-              className="w-full text-center text-xs text-neutral-400 hover:text-white underline cursor-pointer"
+              className="w-full text-center text-xs text-[#4E5550] hover:text-[#0B0D0C] underline cursor-pointer"
             >
               Back to Sign In
             </button>
           )}
 
-          {/* Quick Demo Credentials for Fast Testing */}
-          <div className="pt-3 border-t border-neutral-800 text-xs">
-            <span className="text-[11px] font-mono text-neutral-500 block mb-2">QUICK TEST FILL:</span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handleQuickDemoCustomer}
-                className="flex-1 py-1 px-2 rounded bg-neutral-950 hover:bg-neutral-800 border border-neutral-800 text-[11px] text-neutral-300 transition-colors cursor-pointer"
-              >
-                Customer Fill
-              </button>
-              <button
-                type="button"
-                onClick={handleQuickDemoAdmin}
-                className="flex-1 py-1 px-2 rounded bg-neutral-950 hover:bg-neutral-800 border border-neutral-800 text-[11px] text-amber-300 transition-colors cursor-pointer"
-              >
-                Admin Fill
-              </button>
-            </div>
+          <div className="pt-3 border-t border-[#E3E7E0] text-[11px] text-[#5B635E]">
+            Authenticated by Django session security with salted PBKDF2 password hashing.
           </div>
         </form>
       </div>

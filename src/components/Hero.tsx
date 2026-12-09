@@ -2,118 +2,141 @@ import React from 'react';
 import { useStore } from '../context/StoreContext';
 import { VehicleCompatibilitySelector } from './VehicleCompatibilitySelector';
 import { heroCockpitImg, onImageErrorFallback } from '../assets/images';
-import { ArrowRight, Sparkles, Shield, Truck, RotateCcw, Wrench } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Truck, CreditCard, RotateCcw, Tag } from 'lucide-react';
 
 export const Hero: React.FC = () => {
-  const { setActiveTab, setSelectedCategory } = useStore();
+  const { setSelectedCategory, scrollToSection, setIsTrackingModalOpen } = useStore();
 
   return (
-    <section className="relative overflow-hidden bg-neutral-950 border-b border-neutral-800">
-      {/* Background ambient lighting */}
-      <div className="absolute inset-0 bg-radial from-cyan-900/15 via-transparent to-neutral-950 pointer-events-none" />
+    <section id="home" className="relative bg-[#0B0D0C] text-[#FFFFFF] border-b border-[#1E221F] scroll-mt-24">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-10 sm:pt-14 sm:pb-12">
+        {/* Balanced 2-Column Hero Split */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-16 relative z-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          
-          {/* Left Column: Heading & Value Proposition */}
-          <div className="lg:col-span-7 space-y-6">
-            <div className="space-y-3">
-              <div className="flex items-center gap-2 text-xs font-mono text-cyan-400">
-                <span>MESAM ENTERPRISES</span>
-                <span aria-hidden="true">·</span>
-                <span>AUTOMOTIVE ACCREDITED</span>
-                <span aria-hidden="true">·</span>
-                <span>ONLINE STORE</span>
+          {/* Left Column: Heading, Offer, CTAs & Vehicle Fitment Selector */}
+          <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono tracking-wide uppercase">
+                <span className="text-[#75B900] font-semibold">Mesam Enterprises</span>
+                <span aria-hidden="true" className="text-[#4F5651]">·</span>
+                <span className="text-[#B5BEB7]">Premium Automotive Marketplace</span>
               </div>
 
-              <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white text-balance leading-[1.1]">
-                Precision Car Accessories for Every Journey.
+              <h1 className="font-display text-3xl sm:text-5xl lg:text-[3.35rem] font-bold tracking-tight text-[#FFFFFF] text-balance leading-[1.08]">
+                Precision Car Accessories for Every Drive.
               </h1>
 
-              <p className="text-base sm:text-lg text-neutral-300 max-w-2xl leading-relaxed">
-                Browse premium interior upgrades, 9H ceramic car care, smart 4K dashcams, and emergency gear with guaranteed vehicle fitment and rapid delivery.
+              <p className="text-sm sm:text-base text-[#C5CCC7] max-w-2xl leading-relaxed">
+                Upgrade your cockpit and exterior with tailored interior styling, 9H ceramic paint protection, 4K smart dashcams, and LED headlights—backed by verified vehicle fitment and direct dispatch across Pakistan.
               </p>
-            </div>
 
-            {/* Quick Action Buttons */}
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <button
-                onClick={() => {
-                  setSelectedCategory('all');
-                  setActiveTab('catalog');
-                }}
-                className="px-5 py-2.5 bg-cyan-500 hover:bg-cyan-400 text-neutral-950 font-semibold text-sm rounded-lg transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-cyan-950/40"
-              >
-                <span>Explore Full Catalog</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-
-              <button
-                onClick={() => {
-                  setActiveTab('tracking');
-                }}
-                className="px-5 py-2.5 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 hover:border-neutral-600 text-neutral-200 text-sm font-medium rounded-lg transition-all cursor-pointer"
-              >
-                Track Live Order
-              </button>
-            </div>
-
-            {/* Vehicle Selector integrated into hero */}
-            <div className="pt-2">
-              <VehicleCompatibilitySelector />
-            </div>
-
-            {/* Storefront Guarantees from PRD */}
-            <div className="grid grid-cols-3 gap-3 pt-3 border-t border-neutral-900 text-xs text-neutral-400">
-              <div className="flex items-center gap-2">
-                <Shield className="w-4 h-4 text-cyan-400 shrink-0" />
-                <span>Verified Compatibility</span>
+              {/* Promotional Offer Bar */}
+              <div className="inline-flex flex-wrap items-center gap-2.5 px-3.5 py-2 rounded-lg bg-[#171A18] border border-[#2A2F2C] text-xs">
+                <Tag className="w-3.5 h-3.5 text-[#75B900] shrink-0" />
+                <span className="text-[#E6EBE7]">
+                  Save <strong className="text-[#75B900] font-mono">15%</strong> with code{' '}
+                  <strong className="font-mono text-[#FFFFFF]">BUITEMS15</strong> or{' '}
+                  <strong className="text-[#75B900] font-mono">$10 OFF</strong> with{' '}
+                  <strong className="font-mono text-[#FFFFFF]">MESAM10</strong>
+                </span>
               </div>
-              <div className="flex items-center gap-2">
-                <Truck className="w-4 h-4 text-cyan-400 shrink-0" />
-                <span>Express Doorstep Delivery</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <RotateCcw className="w-4 h-4 text-cyan-400 shrink-0" />
-                <span>Cash on Delivery (COD)</span>
+
+              {/* Primary & Secondary Calls to Action */}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <a
+                  href="#catalog"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setSelectedCategory('all');
+                    scrollToSection('catalog');
+                  }}
+                  className="px-6 py-3 bg-[#75B900] hover:bg-[#84CC00] text-[#0B0D0C] font-bold text-sm rounded-lg transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                >
+                  <span>Explore Catalog</span>
+                  <ArrowRight className="w-4 h-4" />
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => setIsTrackingModalOpen(true)}
+                  className="px-5 py-3 bg-[#171A18] hover:bg-[#222624] border border-[#2F3531] text-[#FFFFFF] text-sm font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Track Live Order
+                </button>
               </div>
             </div>
 
+            {/* Integrated Vehicle Selector */}
+            <VehicleCompatibilitySelector />
           </div>
 
-          {/* Right Column: Hero Visual Asset */}
-          <div className="lg:col-span-5 relative">
-            <div className="relative rounded-2xl overflow-hidden border border-neutral-800 bg-neutral-900 shadow-2xl group">
+          {/* Right Column: Editorial Cockpit Showcase */}
+          <div className="lg:col-span-5 flex">
+            <div className="relative w-full min-h-[280px] sm:min-h-[380px] lg:min-h-full rounded-2xl overflow-hidden border border-[#242926] bg-[#171A18] group">
               <img
                 src={heroCockpitImg}
-                alt="Modern luxury car cockpit interior equipped with high performance accessories"
+                alt="Luxury vehicle cockpit equipped with tailored leather seats and precision automotive accessories"
                 onError={onImageErrorFallback}
-                className="w-full h-[320px] sm:h-[420px] object-cover transition-transform duration-700 group-hover:scale-105"
+                fetchPriority="high"
+                decoding="async"
+                className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
                 referrerPolicy="no-referrer"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/20 to-transparent pointer-events-none" />
-              
-              <div className="absolute bottom-4 left-4 right-4 p-4 rounded-xl bg-neutral-950/80 backdrop-blur-md border border-neutral-800">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-xs text-cyan-400 font-mono">FEATURED SPOTLIGHT</p>
-                    <p className="text-sm font-semibold text-white">Cockpit & Interior Styling Pack</p>
-                  </div>
-                  <button
-                    onClick={() => {
-                      setSelectedCategory('interior');
-                      setActiveTab('catalog');
-                    }}
-                    className="text-xs text-neutral-300 hover:text-white flex items-center gap-1 underline underline-offset-4 cursor-pointer"
-                  >
-                    <span>View Pack</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D0C]/95 via-[#0B0D0C]/30 to-transparent pointer-events-none" />
+
+              <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4">
+                <div>
+                  <p className="text-xs font-mono text-[#75B900] uppercase tracking-wider mb-1">Featured Collection</p>
+                  <p className="text-base font-semibold text-[#FFFFFF]">Cockpit & Interior Styling</p>
                 </div>
+                <a
+                  href="#catalog"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setSelectedCategory('interior');
+                    scrollToSection('catalog');
+                  }}
+                  className="px-3.5 py-2 rounded-lg bg-[#75B900] hover:bg-[#84CC00] text-xs font-bold text-[#0B0D0C] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <span>Shop Interior</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </a>
               </div>
             </div>
           </div>
 
+        </div>
+
+        {/* Full-Width Trust Strip below Hero Split */}
+        <div className="mt-8 pt-6 border-t border-[#1E221F] grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="w-5 h-5 text-[#75B900] shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-semibold text-[#FFFFFF]">Verified Fitment</p>
+              <p className="text-xs text-[#A3ACA6] mt-0.5">Checked for sedans, SUVs, and hatchbacks.</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3">
+            <Truck className="w-5 h-5 text-[#75B900] shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-semibold text-[#FFFFFF]">Nationwide Dispatch</p>
+              <p className="text-xs text-[#A3ACA6] mt-0.5">Direct seller shipping via TCS & Trax.</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3">
+            <CreditCard className="w-5 h-5 text-[#75B900] shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-semibold text-[#FFFFFF]">Flexible Payments</p>
+              <p className="text-xs text-[#A3ACA6] mt-0.5">COD, Meezan Bank, JazzCash & Easypaisa.</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3">
+            <RotateCcw className="w-5 h-5 text-[#75B900] shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-semibold text-[#FFFFFF]">7-Day Inspection</p>
+              <p className="text-xs text-[#A3ACA6] mt-0.5">Escrow protection until delivery clears.</p>
+            </div>
+          </div>
         </div>
       </div>
     </section>

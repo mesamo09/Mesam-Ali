@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
 import { POPULAR_VEHICLES } from '../data/initialData';
 import { Car, CheckCircle2, X, Filter } from 'lucide-react';
@@ -8,6 +8,17 @@ export const VehicleCompatibilitySelector: React.FC = () => {
   const [selectedMake, setSelectedMake] = useState<string>(selectedVehicle?.make || '');
   const [selectedModel, setSelectedModel] = useState<string>(selectedVehicle?.model || '');
   const [selectedYear, setSelectedYear] = useState<string>(selectedVehicle?.year || '2024');
+
+  useEffect(() => {
+    if (!selectedVehicle) {
+      setSelectedMake('');
+      setSelectedModel('');
+    } else {
+      setSelectedMake(selectedVehicle.make);
+      setSelectedModel(selectedVehicle.model);
+      setSelectedYear(selectedVehicle.year);
+    }
+  }, [selectedVehicle]);
 
   const availableModels = POPULAR_VEHICLES.find(v => v.make === selectedMake)?.models || [];
 
@@ -30,31 +41,33 @@ export const VehicleCompatibilitySelector: React.FC = () => {
   };
 
   return (
-    <div className="bg-neutral-900/90 border border-neutral-800 rounded-xl p-4 sm:p-5 shadow-xl">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5 pb-3 border-b border-neutral-800">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
+    <div className="bg-[#171A18] border border-[#2A2F2C] rounded-xl p-4 sm:p-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-[#262B28]">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-[#0B0D0C] border border-[#2E3430] flex items-center justify-center text-[#75B900] shrink-0">
             <Car className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-white">
-              Vehicle Fitment Checker
-            </h3>
-            <p className="text-xs text-neutral-400">
-              Select your vehicle to filter 100% guaranteed compatible accessories
+            <h2 className="text-sm font-semibold text-[#FFFFFF]">
+              Vehicle Compatibility Selector
+            </h2>
+            <p className="text-xs text-[#A3ACA6]">
+              Select your make, model, and year to filter verified fitment parts
             </p>
           </div>
         </div>
 
         {selectedVehicle && (
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-cyan-950/60 border border-cyan-800/60 rounded-md text-xs text-cyan-300 font-medium">
-              <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400" />
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-[#0B0D0C] border border-[#75B900]/50 rounded-md text-xs text-[#75B900] font-medium">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#75B900] shrink-0" />
               <span>{selectedVehicle.year} {selectedVehicle.make} {selectedVehicle.model}</span>
             </div>
             <button
+              type="button"
               onClick={handleClear}
-              className="p-1 hover:bg-neutral-800 rounded text-neutral-400 hover:text-white transition-colors cursor-pointer"
+              className="p-1.5 hover:bg-[#242926] rounded-md text-[#A3ACA6] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+              aria-label="Clear selected vehicle"
               title="Clear selected vehicle"
             >
               <X className="w-4 h-4" />
@@ -63,16 +76,19 @@ export const VehicleCompatibilitySelector: React.FC = () => {
         )}
       </div>
 
-      <form onSubmit={handleApply} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+      <form onSubmit={handleApply} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
         <div>
-          <label className="block text-[11px] font-medium text-neutral-400 mb-1">1. Make</label>
+          <label htmlFor="vehicle-make" className="block text-xs font-medium text-[#D5DBD2] mb-1.5">
+            Make
+          </label>
           <select
+            id="vehicle-make"
             value={selectedMake}
             onChange={(e) => {
               setSelectedMake(e.target.value);
               setSelectedModel('');
             }}
-            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 transition-colors"
+            className="w-full bg-[#0B0D0C] border border-[#2F3531] rounded-lg px-3 py-2.5 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#75B900] transition-colors"
           >
             <option value="">Select Make</option>
             {POPULAR_VEHICLES.map(v => (
@@ -82,12 +98,15 @@ export const VehicleCompatibilitySelector: React.FC = () => {
         </div>
 
         <div>
-          <label className="block text-[11px] font-medium text-neutral-400 mb-1">2. Model</label>
+          <label htmlFor="vehicle-model" className="block text-xs font-medium text-[#D5DBD2] mb-1.5">
+            Model
+          </label>
           <select
+            id="vehicle-model"
             value={selectedModel}
             onChange={(e) => setSelectedModel(e.target.value)}
             disabled={!selectedMake}
-            className="w-full bg-neutral-950 border border-neutral-700 disabled:opacity-40 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 transition-colors"
+            className="w-full bg-[#0B0D0C] border border-[#2F3531] disabled:opacity-45 rounded-lg px-3 py-2.5 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#75B900] transition-colors"
           >
             <option value="">Select Model</option>
             {availableModels.map(m => (
@@ -97,11 +116,14 @@ export const VehicleCompatibilitySelector: React.FC = () => {
         </div>
 
         <div>
-          <label className="block text-[11px] font-medium text-neutral-400 mb-1">3. Year</label>
+          <label htmlFor="vehicle-year" className="block text-xs font-medium text-[#D5DBD2] mb-1.5">
+            Year
+          </label>
           <select
+            id="vehicle-year"
             value={selectedYear}
             onChange={(e) => setSelectedYear(e.target.value)}
-            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 transition-colors"
+            className="w-full bg-[#0B0D0C] border border-[#2F3531] rounded-lg px-3 py-2.5 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#75B900] transition-colors"
           >
             {['2026', '2025', '2024', '2023', '2022', '2021', '2020', '2019', '2018', '2015', '2010'].map(y => (
               <option key={y} value={y}>{y}</option>
@@ -113,7 +135,7 @@ export const VehicleCompatibilitySelector: React.FC = () => {
           <button
             type="submit"
             disabled={!selectedMake || !selectedModel}
-            className="w-full py-2 px-4 bg-cyan-500 hover:bg-cyan-400 disabled:bg-neutral-800 disabled:text-neutral-500 text-neutral-950 font-semibold text-xs rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+            className="w-full py-2.5 px-4 bg-[#75B900] hover:bg-[#84CC00] disabled:bg-[#242926] disabled:text-[#727A74] text-[#0B0D0C] font-bold text-xs rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed min-h-[40px] whitespace-nowrap"
           >
             <Filter className="w-3.5 h-3.5" />
             <span>Filter Parts</span>

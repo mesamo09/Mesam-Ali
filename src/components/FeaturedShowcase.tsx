@@ -1,20 +1,26 @@
 import React from 'react';
 import { useStore } from '../context/StoreContext';
 import { ProductCard } from './ProductCard';
+import { ProductCatalog } from './ProductCatalog';
 import { CategoryId } from '../types';
-import { 
-  ArrowRight, 
-  Sparkles, 
-  Wrench, 
-  ShieldCheck, 
-  Cpu, 
-  Car, 
-  Sun, 
-  Layers, 
-  Droplet 
+import {
+  ArrowRight,
+  Sparkles,
+  Wrench,
+  ShieldCheck,
+  Cpu,
+  Car,
+  Sun,
+  Layers,
+  Droplet,
+  CheckCircle2,
+  Truck,
+  CreditCard,
+  Store,
+  Package
 } from 'lucide-react';
 
-const CATEGORY_ICONS: Record<CategoryId, React.ComponentType<{ className?: string }>> = {
+const CATEGORY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   'interior': Car,
   'exterior': ShieldCheck,
   'cleaning': Droplet,
@@ -26,62 +32,73 @@ const CATEGORY_ICONS: Record<CategoryId, React.ComponentType<{ className?: strin
 };
 
 export const FeaturedShowcase: React.FC = () => {
-  const { products, categories, setSelectedCategory, setActiveTab } = useStore();
+  const { products, categories, setSelectedCategory, scrollToSection, setIsSellerModalOpen } = useStore();
 
   const featuredProducts = products.filter(p => p.isFeatured).slice(0, 4);
 
   const handleCategoryClick = (catId: CategoryId) => {
     setSelectedCategory(catId);
-    setActiveTab('catalog');
+    scrollToSection('catalog');
   };
 
   return (
-    <div className="space-y-16 py-12">
-      {/* 1. Category Explorer Grid (PRD Section 6) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="bg-[#FFFFFF] space-y-16 sm:space-y-20 py-14 sm:py-18">
+      {/* Product Categories Section */}
+      <section id="categories" aria-labelledby="categories-heading" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
-            <span className="text-xs font-mono text-cyan-400 uppercase tracking-wider mb-1 block">
-              TAXONOMY & SCOPE (PRD SECTION 6)
-            </span>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
+            <p className="text-xs font-mono font-semibold text-[#4A7700] tracking-wide mb-1.5 uppercase">
+              Product Categories
+            </p>
+            <h2 id="categories-heading" className="font-display text-2xl sm:text-3xl font-bold text-[#0B0D0C] text-balance">
               Shop by Accessory Category
             </h2>
-            <p className="text-xs sm:text-sm text-neutral-400 mt-1">
-              Select a specialized category to outfit, protect, and enhance your vehicle.
+            <p className="text-sm text-[#4E5550] mt-1">
+              Explore specialized gear tailored to outfit, protect, and maintain your vehicle.
             </p>
           </div>
 
-          <button
-            onClick={() => {
+          <a
+            href="#catalog"
+            onClick={(e) => {
+              e.preventDefault();
               setSelectedCategory('all');
-              setActiveTab('catalog');
+              scrollToSection('catalog');
             }}
-            className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1.5 cursor-pointer"
+            className="text-xs font-semibold text-[#4A7700] hover:text-[#0B0D0C] inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto whitespace-nowrap transition-colors"
           >
-            <span>View All Categories</span>
+            <span>Browse All Categories</span>
             <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          </a>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 sm:gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 sm:gap-5">
           {categories.map(cat => {
-            const Icon = CATEGORY_ICONS[cat.id] || Car;
-            const count = products.filter(p => p.category === cat.id).length;
+            const Icon = CATEGORY_ICONS[cat.id] || Package;
+            const count =
+              typeof cat.itemCount === 'number'
+                ? cat.itemCount
+                : products.filter(p => p.category === cat.id || p.subcategory === cat.id).length;
             return (
               <button
                 key={cat.id}
+                type="button"
                 onClick={() => handleCategoryClick(cat.id)}
-                className="group p-4 rounded-xl bg-neutral-900/80 hover:bg-neutral-900 border border-neutral-800 hover:border-cyan-500/50 text-left transition-all hover:-translate-y-0.5 hover:shadow-lg cursor-pointer"
+                className="group p-4 sm:p-5 rounded-xl bg-[#FFFFFF] border border-[#E3E7E0] hover:border-[#75B900] text-left transition-all duration-200 hover:-translate-y-0.5 shadow-xs hover:shadow-md cursor-pointer flex flex-col justify-between"
               >
-                <div className="w-10 h-10 rounded-lg bg-neutral-950 border border-neutral-800 text-cyan-400 flex items-center justify-center mb-3 group-hover:bg-cyan-500/10 group-hover:border-cyan-500/30 transition-colors">
-                  <Icon className="w-5 h-5" />
+                <div>
+                  <div className="w-10 h-10 rounded-lg bg-[#F3F5F2] border border-[#E3E7E0] text-[#0B0D0C] group-hover:bg-[#75B900] group-hover:border-[#75B900] flex items-center justify-center mb-3.5 transition-colors">
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-sm font-semibold text-[#0B0D0C] group-hover:text-[#4A7700] transition-colors">
+                    {cat.name}
+                  </h3>
+                  <p className="text-xs text-[#4E5550] mt-1 line-clamp-2 leading-relaxed">
+                    {cat.description}
+                  </p>
                 </div>
-                <h3 className="text-xs sm:text-sm font-semibold text-white group-hover:text-cyan-300 transition-colors">
-                  {cat.name}
-                </h3>
-                <p className="text-[11px] text-neutral-500 font-mono mt-1">
-                  {count} accessories
+                <p className="text-xs text-[#5B635E] font-mono mt-3 pt-2.5 border-t border-[#E9ECE7] tabular-nums">
+                  {count} {count === 1 ? 'product' : 'products'}
                 </p>
               </button>
             );
@@ -89,31 +106,33 @@ export const FeaturedShowcase: React.FC = () => {
         </div>
       </section>
 
-      {/* 2. Featured Flagship Products */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      {/* Featured Products Spotlight */}
+      <section id="products" aria-labelledby="featured-heading" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
-            <span className="text-xs font-mono text-cyan-400 uppercase tracking-wider mb-1 block">
-              CURATED SELECTION
-            </span>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              Featured Flagship Accessories
+            <p className="text-xs font-mono font-semibold text-[#4A7700] tracking-wide mb-1.5 uppercase">
+              Featured Products
+            </p>
+            <h2 id="featured-heading" className="font-display text-2xl sm:text-3xl font-bold text-[#0B0D0C] text-balance">
+              Featured Accessories
             </h2>
-            <p className="text-xs sm:text-sm text-neutral-400 mt-1">
-              Top customer favorites tested for high durability and performance.
+            <p className="text-sm text-[#4E5550] mt-1">
+              Customer-favorite interior upgrades, detailing kits, and automotive electronics.
             </p>
           </div>
 
-          <button
-            onClick={() => {
+          <a
+            href="#catalog"
+            onClick={(e) => {
+              e.preventDefault();
               setSelectedCategory('all');
-              setActiveTab('catalog');
+              scrollToSection('catalog');
             }}
-            className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
+            className="px-4 py-2.5 bg-[#0B0D0C] hover:bg-[#171A18] text-[#FFFFFF] text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 self-start sm:self-auto whitespace-nowrap"
           >
-            <span>See Full Store</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+            <span>Filter Full Catalog</span>
+            <ArrowRight className="w-3.5 h-3.5 text-[#75B900]" />
+          </a>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -123,23 +142,79 @@ export const FeaturedShowcase: React.FC = () => {
         </div>
       </section>
 
-      {/* 3. Craftsmanship & Value Proposition Banner */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="rounded-2xl border border-neutral-800 bg-gradient-to-r from-neutral-900 via-neutral-900/90 to-neutral-950 p-8 sm:p-12 relative overflow-hidden">
-          <div className="max-w-2xl space-y-4">
-            <span className="text-xs font-mono text-cyan-400 tracking-wider uppercase">
-              ABOUT MESAM ENTERPRISES
-            </span>
-            <h3 className="font-display text-2xl sm:text-3xl font-bold text-white leading-snug">
-              Eliminating the Hassle of Sourcing Auto Parts.
-            </h3>
-            <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
-              Buying car accessories from physical retail stores can be time-consuming and confusing. Customers struggle with comparing specifications, verifying stock, and checking vehicle fitment. Mesam Enterprises solves this by providing a unified online platform with guaranteed fitment, clear pricing, and reliable nationwide delivery.
-            </p>
-            <div className="pt-2 flex flex-wrap gap-4 text-xs font-mono text-neutral-400">
-              <span className="text-cyan-400">✓ 100% Fitment Verification</span>
-              <span className="text-cyan-400">✓ Cash on Delivery Support</span>
-              <span className="text-cyan-400">✓ Real-time Order Tracking</span>
+      {/* Full Interactive Filterable Catalog directly on One-Page Storefront */}
+      <ProductCatalog />
+
+      {/* Why Choose Us Section */}
+      <section id="why-choose-us" aria-labelledby="why-choose-heading" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24">
+        <div className="rounded-2xl border border-[#E3E7E0] bg-[#F3F5F2] p-6 sm:p-10 lg:p-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            <div className="lg:col-span-5 space-y-4">
+              <p className="text-xs font-mono font-semibold text-[#4A7700] tracking-wide uppercase">
+                Why Choose Us
+              </p>
+              <h2 id="why-choose-heading" className="font-display text-2xl sm:text-3xl font-bold text-[#0B0D0C] leading-snug text-balance">
+                Built for Drivers Who Expect Exact Fitment & Reliable Quality.
+              </h2>
+              <p className="text-sm text-[#373D39] leading-relaxed">
+                Sourcing car accessories shouldn’t mean guessing specifications or worrying about compatibility. Mesam Enterprises brings together vetted automotive accessory sellers in one transparent marketplace—complete with clear technical specs, vehicle fitment checks, and real-time order tracking.
+              </p>
+              <div className="pt-2 flex flex-wrap gap-3">
+                <a
+                  href="#catalog"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setSelectedCategory('all');
+                    scrollToSection('catalog');
+                  }}
+                  className="px-5 py-2.5 bg-[#75B900] hover:bg-[#66A300] text-[#0B0D0C] font-bold text-xs rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <span>Shop Verified Parts</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setIsSellerModalOpen(true)}
+                  className="px-4 py-2.5 bg-[#FFFFFF] hover:bg-[#EAEFEA] border border-[#D7DDD3] text-[#0B0D0C] font-semibold text-xs rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Store className="w-3.5 h-3.5 text-[#4A7700]" />
+                  <span>Sell on Mesam</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E3E7E0] shadow-xs space-y-2">
+                <CheckCircle2 className="w-5 h-5 text-[#4A7700]" />
+                <h3 className="text-sm font-semibold text-[#0B0D0C]">Guaranteed Vehicle Compatibility</h3>
+                <p className="text-xs text-[#4E5550] leading-relaxed">
+                  Filter accessories by make, model, and year before adding to your cart so every part fits right out of the box.
+                </p>
+              </div>
+
+              <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E3E7E0] shadow-xs space-y-2">
+                <ShieldCheck className="w-5 h-5 text-[#4A7700]" />
+                <h3 className="text-sm font-semibold text-[#0B0D0C]">CNIC & Bank-Verified Sellers</h3>
+                <p className="text-xs text-[#4E5550] leading-relaxed">
+                  Independent auto accessory stores undergo identity and bank verification before listing products on our storefront.
+                </p>
+              </div>
+
+              <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E3E7E0] shadow-xs space-y-2">
+                <CreditCard className="w-5 h-5 text-[#4A7700]" />
+                <h3 className="text-sm font-semibold text-[#0B0D0C]">Trusted Pakistan Payment Options</h3>
+                <p className="text-xs text-[#4E5550] leading-relaxed">
+                  Pay comfortably via Cash on Delivery, Meezan Bank transfer, JazzCash, or Easypaisa with transparent TRX verification.
+                </p>
+              </div>
+
+              <div className="p-5 rounded-xl bg-[#FFFFFF] border border-[#E3E7E0] shadow-xs space-y-2">
+                <Truck className="w-5 h-5 text-[#4A7700]" />
+                <h3 className="text-sm font-semibold text-[#0B0D0C]">Direct Dispatch & Live Tracking</h3>
+                <p className="text-xs text-[#4E5550] leading-relaxed">
+                  Follow every parcel from seller dispatch in Lahore or Karachi to doorstep delivery with live courier tracking codes.
+                </p>
+              </div>
             </div>
           </div>
         </div>

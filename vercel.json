@@ -1,0 +1,24 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/index.py": {
+      "includeFiles": "{mesam_backend/**,store/**}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/django-admin/(.*)",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/((?!api/|django-admin/|assets/|.*\\..*).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

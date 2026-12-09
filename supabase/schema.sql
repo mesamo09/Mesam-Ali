@@ -458,3 +458,163 @@ CREATE POLICY "Sellers view their own payout receipts"
 CREATE POLICY "Admins create and manage payout records"
   ON public.seller_payouts FOR ALL
   USING (public.is_admin());
+
+-- ==============================================================================
+-- 15. HYBRID LIVE DELIVERY TRACKING SCHEMA (OWN RIDERS + THIRD-PARTY COURIERS)
+-- ==============================================================================
+
+CREATE TABLE IF NOT EXISTS public.rider_profiles (
+  id TEXT PRIMARY KEY,
+  user_id UUID UNIQUE NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  phone TEXT DEFAULT '',
+  vehicle_type TEXT NOT NULL DEFAULT 'bike',
+  vehicle_plate TEXT DEFAULT '',
+  city TEXT NOT NULL DEFAULT 'Lahore',
+  is_verified BOOLEAN DEFAULT TRUE,
+  is_available BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.delivery_assignments (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
+  seller_order_id TEXT REFERENCES public.seller_orders(id) ON DELETE CASCADE,
+  delivery_mode TEXT NOT NULL DEFAULT 'unassigned',
+  rider_id TEXT REFERENCES public.rider_profiles(id) ON DELETE SET NULL,
+  assigned_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'assigned',
+  gps_sharing_active BOOLEAN DEFAULT FALSE,
+  destination_lat DOUBLE PRECISION,
+  destination_lng DOUBLE PRECISION,
+  destination_label TEXT DEFAULT '',
+  estimated_arrival TIMESTAMPTZ,
+  started_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
+  cancelled_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.rider_current_locations (
+  assignment_id TEXT PRIMARY KEY REFERENCES public.delivery_assignments(id) ON DELETE CASCADE,
+  rider_id TEXT NOT NULL REFERENCES public.rider_profiles(id) ON DELETE CASCADE,
+  latitude DOUBLE PRECISION NOT NULL,
+  longitude DOUBLE PRECISION NOT NULL,
+  accuracy_meters DOUBLE PRECISION,
+  speed_mps DOUBLE PRECISION,
+  heading_deg DOUBLE PRECISION,
+  client_timestamp TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  last_sequence BIGINT DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS public.delivery_status_history (
+  id BIGSERIAL PRIMARY KEY,
+  assignment_id TEXT NOT NULL REFERENCES public.delivery_assignments(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  actor_role TEXT DEFAULT 'system',
+  actor_id TEXT DEFAULT '',
+  note TEXT DEFAULT '',
+  timestamp TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.courier_tracking (
+  id TEXT PRIMARY KEY,
+  assignment_id TEXT UNIQUE NOT NULL REFERENCES public.delivery_assignments(id) ON DELETE CASCADE,
+  provider_slug TEXT NOT NULL DEFAULT 'manual',
+  courier_name TEXT NOT NULL,
+  tracking_number TEXT NOT NULL,
+  tracking_url TEXT DEFAULT '',
+  external_status TEXT DEFAULT '',
+  normalized_status TEXT DEFAULT 'assigned',
+  verified_lat DOUBLE PRECISION,
+  verified_lng DOUBLE PRECISION,
+  coordinates_verified BOOLEAN DEFAULT FALSE,
+  estimated_arrival TIMESTAMPTZ,
+  last_synced_at TIMESTAMPTZ,
+  raw_summary JSONB DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.courier_webhook_events (
+  id TEXT PRIMARY KEY,
+  provider_slug TEXT NOT NULL,
+  external_event_id TEXT NOT NULL,
+  tracking_number TEXT DEFAULT '',
+  signature_valid BOOLEAN DEFAULT FALSE,
+  payload_hash TEXT NOT NULL,
+  processing_status TEXT DEFAULT 'processed',
+  raw_payload JSONB DEFAULT '{}'::jsonb,
+  received_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (provider_slug, external_event_id)
+);
+
+ALTER TABLE public.rider_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.delivery_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.rider_current_locations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.delivery_status_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.courier_tracking ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.courier_webhook_events ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Riders view own profile, admins manage all" ON public.rider_profiles;
+CREATE POLICY "Riders view own profile, admins manage all"
+  ON public.rider_profiles FOR ALL
+  USING (user_id = auth.uid() OR public.is_admin());
+
+DROP POLICY IF EXISTS "Scoped access to delivery assignments" ON public.delivery_assignments;
+CREATE POLICY "Scoped access to delivery assignments"
+  ON public.delivery_assignments FOR SELECT
+  USING (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.rider_profiles rp
+      WHERE rp.id = delivery_assignments.rider_id AND rp.user_id = auth.uid()
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.orders o
+      WHERE o.id = delivery_assignments.order_id AND o.user_id = auth.uid()
+    )
+  );
+
+DROP POLICY IF EXISTS "Admins manage delivery assignments" ON public.delivery_assignments;
+CREATE POLICY "Admins manage delivery assignments"
+  ON public.delivery_assignments FOR ALL
+  USING (public.is_admin());
+
+DROP POLICY IF EXISTS "Assigned riders update own live GPS, customers view active order GPS" ON public.rider_current_locations;
+CREATE POLICY "Assigned riders update own live GPS, customers view active order GPS"
+  ON public.rider_current_locations FOR ALL
+  USING (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.rider_profiles rp
+      WHERE rp.id = rider_current_locations.rider_id AND rp.user_id = auth.uid()
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.delivery_assignments da
+      JOIN public.orders o ON o.id = da.order_id
+      WHERE da.id = rider_current_locations.assignment_id
+      AND o.user_id = auth.uid()
+      AND da.gps_sharing_active = TRUE
+    )
+  );
+
+DROP POLICY IF EXISTS "Scoped courier tracking read" ON public.courier_tracking;
+CREATE POLICY "Scoped courier tracking read"
+  ON public.courier_tracking FOR SELECT
+  USING (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.delivery_assignments da
+      JOIN public.orders o ON o.id = da.order_id
+      WHERE da.id = courier_tracking.assignment_id AND o.user_id = auth.uid()
+    )
+  );
+
+DROP POLICY IF EXISTS "Admins view courier webhook events" ON public.courier_webhook_events;
+CREATE POLICY "Admins view courier webhook events"
+  ON public.courier_webhook_events FOR SELECT
+  USING (public.is_admin());
+

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Product } from '../types';
 import { useStore } from '../context/StoreContext';
 import { resolveImage, FALLBACK_IMAGE, onImageErrorFallback } from '../assets/images';
-import { ShoppingBag, Star, Eye, Check, AlertCircle } from 'lucide-react';
+import { ShoppingBag, Star, Check, Layers } from 'lucide-react';
 
 interface ProductCardProps {
   product: Product;
@@ -13,18 +13,35 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const [imageError, setImageError] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState(false);
 
-  const isOutOfStock = product.stock <= 0;
+  const activeVariations = (product.variations || []).filter(v => v.isActive !== false);
+  const hasMultipleVariations = activeVariations.length > 0;
+  const effectiveStock = hasMultipleVariations
+    ? activeVariations.reduce((sum, v) => sum + Math.max(0, v.stock), 0)
+    : product.stock;
+  const isOutOfStock = effectiveStock <= 0;
 
-  // Compatibility check
-  const isCompatibleWithSelectedVehicle = selectedVehicle 
-    ? (product.compatibleVehicles?.includes('Universal') || 
-       product.compatibleVehicles?.includes('All Vehicles') ||
-       product.compatibleVehicles?.some(v => v.toLowerCase().includes(selectedVehicle.model.toLowerCase())))
+  const isCompatibleWithSelectedVehicle = selectedVehicle
+    ? product.vehicleCompatibilities && product.vehicleCompatibilities.length > 0
+      ? product.vehicleCompatibilities.some(vc => {
+          if (vc.isUniversal) return true;
+          const yr = selectedVehicle.year ? parseInt(selectedVehicle.year, 10) : null;
+          const mkOk = !selectedVehicle.make || !vc.make || vc.make.toLowerCase() === selectedVehicle.make.toLowerCase();
+          const mdOk = !selectedVehicle.model || vc.model.toLowerCase().includes(selectedVehicle.model.toLowerCase());
+          const yrOk = !yr || Number.isNaN(yr) || ((!vc.yearFrom || vc.yearFrom <= yr) && (!vc.yearTo || vc.yearTo >= yr));
+          return mkOk && mdOk && yrOk;
+        })
+      : (product.compatibleVehicles?.includes('Universal') ||
+         product.compatibleVehicles?.includes('All Vehicles') ||
+         product.compatibleVehicles?.some(v => v.toLowerCase().includes(selectedVehicle.model.toLowerCase())))
     : null;
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (isOutOfStock) return;
+    if (hasMultipleVariations) {
+      setSelectedProductModal(product);
+      return;
+    }
 
     const res = addToCart(product, 1);
     if (res.success) {
@@ -33,129 +50,123 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     }
   };
 
+  const statusTag = isOutOfStock
+    ? { label: 'Out of Stock', cls: 'bg-[#0B0D0C]/90 text-[#FFFFFF] border-[#2E3430]' }
+    : selectedVehicle && isCompatibleWithSelectedVehicle
+    ? { label: `Fits ${selectedVehicle.model}`, cls: 'bg-[#75B900] text-[#0B0D0C] border-[#75B900] font-bold' }
+    : effectiveStock <= 5
+    ? { label: `Only ${effectiveStock} left`, cls: 'bg-[#FFFFFF]/95 text-[#0B0D0C] border-[#D7DDD3] font-semibold' }
+    : null;
+
   return (
-    <div
-      onClick={() => setSelectedProductModal(product)}
-      className="group relative flex flex-col bg-neutral-900/80 hover:bg-neutral-900 border border-neutral-800 hover:border-neutral-700 rounded-xl overflow-hidden transition-all duration-200 hover:-translate-y-1 hover:shadow-xl cursor-pointer"
-    >
-      {/* Product Image Container */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-neutral-950 flex items-center justify-center">
+    <article className="group flex flex-col bg-[#FFFFFF] border border-[#E3E7E0] hover:border-[#75B900] rounded-xl overflow-hidden transition-all duration-200 hover:-translate-y-0.5 shadow-xs hover:shadow-md">
+      {/* Clickable Product Image */}
+      <button
+        type="button"
+        onClick={() => setSelectedProductModal(product)}
+        className="relative aspect-[4/3] w-full overflow-hidden bg-[#F3F5F2] flex items-center justify-center cursor-pointer text-left focus-visible:outline-none"
+        aria-label={`View details for ${product.name}`}
+      >
         {!imageError ? (
           <img
-            src={resolveImage(product.image)}
+            src={resolveImage(product.image, product.id)}
             alt={product.name}
+            loading="lazy"
+            decoding="async"
             onError={(e) => {
               onImageErrorFallback(e);
               setImageError(true);
             }}
             referrerPolicy="no-referrer"
-            className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+            className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (
-          /* Styled Fallback Image Container */
           <img
             src={FALLBACK_IMAGE}
             alt={product.name}
-            className="w-full h-full object-cover object-center opacity-80"
+            loading="lazy"
+            className="w-full h-full object-cover object-center opacity-85"
           />
         )}
 
-        {/* Vehicle Compatibility Tag if vehicle selected */}
-        {selectedVehicle && (
-          <div className="absolute top-2.5 left-2.5">
-            {isCompatibleWithSelectedVehicle ? (
-              <span className="px-2 py-0.5 bg-emerald-950/90 border border-emerald-700/80 text-emerald-300 text-[11px] font-medium rounded backdrop-blur-sm">
-                Fits {selectedVehicle.model}
-              </span>
-            ) : (
-              <span className="px-2 py-0.5 bg-neutral-950/90 border border-neutral-700 text-neutral-400 text-[11px] font-medium rounded backdrop-blur-sm">
-                Universal Spec
-              </span>
-            )}
-          </div>
+        {statusTag && (
+          <span
+            className={`absolute top-2.5 right-2.5 px-2.5 py-0.5 border text-[11px] rounded shadow-xs tabular-nums ${statusTag.cls}`}
+          >
+            {statusTag.label}
+          </span>
         )}
+      </button>
 
-        {/* Stock Status Badge */}
-        <div className="absolute top-2.5 right-2.5">
-          {isOutOfStock ? (
-            <span className="px-2 py-0.5 bg-rose-950/90 border border-rose-800 text-rose-300 text-[11px] font-medium rounded backdrop-blur-sm">
-              Out of Stock
-            </span>
-          ) : product.stock <= 5 ? (
-            <span className="px-2 py-0.5 bg-amber-950/90 border border-amber-700 text-amber-300 text-[11px] font-medium rounded backdrop-blur-sm tabular-nums">
-              Only {product.stock} left
-            </span>
-          ) : null}
-        </div>
-
-        {/* Quick View Overlay Button */}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setSelectedProductModal(product);
-          }}
-          className="absolute inset-0 m-auto w-10 h-10 rounded-full bg-neutral-950/80 border border-neutral-700 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:scale-110"
-          title="Quick preview"
-        >
-          <Eye className="w-4 h-4 text-cyan-400" />
-        </button>
-      </div>
-
-      {/* Product Content Details */}
+      {/* Product Details */}
       <div className="p-4 flex-1 flex flex-col justify-between">
         <div>
-          {/* Category & Rating */}
-          <div className="flex items-center justify-between text-xs text-neutral-400 mb-1.5 font-mono">
-            <span className="uppercase tracking-wider text-[11px]">
-              {product.category.replace('-', ' ')}
+          <div className="flex items-center justify-between gap-2 text-xs text-[#5B635E] mb-1.5">
+            <span className="uppercase tracking-wider text-[11px] font-mono font-medium text-[#4A7700] truncate">
+              {product.subcategoryName || product.categoryName || product.category.replace('-', ' ')}
             </span>
-            <div className="flex items-center gap-1 text-neutral-300">
-              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span className="font-semibold tabular-nums">{product.rating}</span>
-              <span className="text-neutral-500">({product.reviewCount})</span>
+            <div className="flex items-center gap-1 text-[#0B0D0C] shrink-0">
+              <Star className="w-3.5 h-3.5 fill-[#75B900] text-[#75B900]" aria-hidden="true" />
+              <span className="font-semibold tabular-nums font-mono">{product.rating}</span>
+              <span className="text-[#6E7771] tabular-nums">({product.reviewCount})</span>
             </div>
           </div>
 
-          {/* Product Title */}
-          <h3 className="text-sm font-semibold text-white line-clamp-2 leading-snug group-hover:text-cyan-300 transition-colors">
-            {product.name}
-          </h3>
+          <button
+            type="button"
+            onClick={() => setSelectedProductModal(product)}
+            className="text-left cursor-pointer w-full"
+          >
+            <h3 className="text-sm sm:text-[15px] font-semibold text-[#0B0D0C] line-clamp-2 leading-snug group-hover:text-[#4A7700] transition-colors">
+              {product.name}
+            </h3>
+          </button>
 
-          {/* Multi-Vendor Seller Attribution */}
-          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-neutral-400">
-            <span className="text-neutral-300 truncate">Sold by {product.sellerName || 'Mesam Enterprises Direct'}</span>
-            <span aria-hidden="true">·</span>
-            <span className="text-neutral-500 shrink-0">{product.dispatchCity || 'Lahore'}</span>
+          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#5B635E]">
+            {product.brand && (
+              <>
+                <span className="font-medium text-[#373D39] shrink-0">{product.brand}</span>
+                <span aria-hidden="true" className="text-[#C5CCC0]">·</span>
+              </>
+            )}
+            <span className="truncate">{product.sellerName || 'Mesam Enterprises Direct'}</span>
+            <span aria-hidden="true" className="text-[#C5CCC0]">·</span>
+            <span className="text-[#6E7771] shrink-0">{product.dispatchCity || 'Lahore'}</span>
           </div>
         </div>
 
-        {/* Pricing and Action */}
-        <div className="mt-4 pt-3 border-t border-neutral-800/80 flex items-center justify-between gap-2">
+        {/* Pricing & Add Action */}
+        <div className="mt-4 pt-3 border-t border-[#E9ECE7] flex items-center justify-between gap-3">
           <div>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-base font-bold text-white font-mono tabular-nums">
+              <span className="text-base font-bold text-[#0B0D0C] font-mono tabular-nums">
                 ${product.price.toFixed(2)}
               </span>
               {product.originalPrice && product.originalPrice > product.price && (
-                <span className="text-xs text-neutral-500 line-through font-mono tabular-nums">
+                <span className="text-xs text-[#7D8680] line-through font-mono tabular-nums">
                   ${product.originalPrice.toFixed(2)}
                 </span>
               )}
             </div>
-            <span className="text-[11px] text-neutral-400">
-              {isOutOfStock ? 'Unavailable' : `${product.stock} in stock`}
+            <span className="text-[11px] text-[#5B635E] tabular-nums">
+              {isOutOfStock
+                ? 'Unavailable'
+                : hasMultipleVariations
+                ? `${activeVariations.length} options · ${effectiveStock} in stock`
+                : `${effectiveStock} in stock`}
             </span>
           </div>
 
           <button
+            type="button"
             onClick={handleAddToCart}
             disabled={isOutOfStock}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap ${
               isOutOfStock
-                ? 'bg-neutral-800 text-neutral-500 cursor-not-allowed border border-neutral-700'
+                ? 'bg-[#F3F5F2] text-[#8B948D] cursor-not-allowed border border-[#E3E7E0]'
                 : addedFeedback
-                ? 'bg-emerald-600 text-white'
-                : 'bg-cyan-500 hover:bg-cyan-400 text-neutral-950 font-bold'
+                ? 'bg-[#0B0D0C] text-[#75B900] cursor-pointer'
+                : 'bg-[#75B900] hover:bg-[#66A300] text-[#0B0D0C] cursor-pointer'
             }`}
           >
             {isOutOfStock ? (
@@ -165,15 +176,20 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
                 <Check className="w-3.5 h-3.5" />
                 <span>Added</span>
               </>
+            ) : hasMultipleVariations ? (
+              <>
+                <Layers className="w-3.5 h-3.5" />
+                <span>Options</span>
+              </>
             ) : (
               <>
                 <ShoppingBag className="w-3.5 h-3.5" />
-                <span>Add</span>
+                <span>Add to Cart</span>
               </>
             )}
           </button>
         </div>
       </div>
-    </div>
+    </article>
   );
 };

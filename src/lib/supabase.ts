@@ -42,3 +42,8 @@ export const PAKISTAN_PAYMENT_CONFIG = {
     instructions: 'Transfer through Easypaisa App or USSD (*786#) to 0300-1234567. Copy the 11-digit TRX ID provided in your SMS confirmation.',
   },
 };
+
+export const PKR_PER_USD = 280;
+export const PER_SELLER_SHIPPING_PKR = 250;
+export const PER_SELLER_SHIPPING_USD = Number((PER_SELLER_SHIPPING_PKR / PKR_PER_USD).toFixed(2));
+
