@@ -32,7 +32,9 @@ Cart and Checkout
 
 Live Order Tracking
 
-Live Tracking
+Live Tracking 1
+
+Live Tracking 2
 
 Seller / Admin Dashboard
 
