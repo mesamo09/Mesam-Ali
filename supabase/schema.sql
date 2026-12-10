@@ -152,50 +152,61 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- PROFILES POLICIES
+DROP POLICY IF EXISTS "Public profiles are viewable by self or admin" ON public.profiles;
 CREATE POLICY "Public profiles are viewable by self or admin"
   ON public.profiles FOR SELECT
   USING (auth.uid() = id OR public.is_admin());
 
+DROP POLICY IF EXISTS "Users can update own profile" ON public.profiles;
 CREATE POLICY "Users can update own profile"
   ON public.profiles FOR UPDATE
   USING (auth.uid() = id);
 
+DROP POLICY IF EXISTS "Users can insert own profile" ON public.profiles;
 CREATE POLICY "Users can insert own profile"
   ON public.profiles FOR INSERT
   WITH CHECK (auth.uid() = id);
 
 -- CATEGORIES & PRODUCTS POLICIES (Public read, admin write)
+DROP POLICY IF EXISTS "Anyone can read categories" ON public.categories;
 CREATE POLICY "Anyone can read categories"
   ON public.categories FOR SELECT
   USING (true);
 
+DROP POLICY IF EXISTS "Only admins can modify categories" ON public.categories;
 CREATE POLICY "Only admins can modify categories"
   ON public.categories FOR ALL
   USING (public.is_admin());
 
+DROP POLICY IF EXISTS "Anyone can read products" ON public.products;
 CREATE POLICY "Anyone can read products"
   ON public.products FOR SELECT
   USING (true);
 
+DROP POLICY IF EXISTS "Only admins can modify products" ON public.products;
 CREATE POLICY "Only admins can modify products"
   ON public.products FOR ALL
   USING (public.is_admin());
 
 -- ORDERS POLICIES
 -- Customer can only see their own orders; Admins can see all orders
+DROP POLICY IF EXISTS "Customers view own orders, admins view all" ON public.orders;
 CREATE POLICY "Customers view own orders, admins view all"
   ON public.orders FOR SELECT
   USING (auth.uid() = user_id OR public.is_admin());
 
+DROP POLICY IF EXISTS "Authenticated users can create orders" ON public.orders;
 CREATE POLICY "Authenticated users can create orders"
   ON public.orders FOR INSERT
-  WITH CHECK (auth.uid() = user_id OR user_id IS NULL);
+  WITH CHECK (auth.uid() = user_id OR public.is_admin());
 
+DROP POLICY IF EXISTS "Only admins can update orders" ON public.orders;
 CREATE POLICY "Only admins can update orders"
   ON public.orders FOR UPDATE
   USING (public.is_admin());
 
 -- ORDER ITEMS POLICIES
+DROP POLICY IF EXISTS "Customers view own order items, admins view all" ON public.order_items;
 CREATE POLICY "Customers view own order items, admins view all"
   ON public.order_items FOR SELECT
   USING (
@@ -206,28 +217,42 @@ CREATE POLICY "Customers view own order items, admins view all"
     )
   );
 
-CREATE POLICY "Anyone can insert order items on order placement"
+DROP POLICY IF EXISTS "Anyone can insert order items on order placement" ON public.order_items;
+DROP POLICY IF EXISTS "Authenticated users insert own order items" ON public.order_items;
+CREATE POLICY "Authenticated users insert own order items"
   ON public.order_items FOR INSERT
-  WITH CHECK (true);
+  WITH CHECK (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.orders o
+      WHERE o.id = order_items.order_id
+        AND o.user_id = auth.uid()
+    )
+  );
 
 -- PAYMENT RECORDS POLICIES
+DROP POLICY IF EXISTS "Customers view own payment records, admins view all" ON public.payment_records;
 CREATE POLICY "Customers view own payment records, admins view all"
   ON public.payment_records FOR SELECT
   USING (auth.uid() = user_id OR public.is_admin());
 
+DROP POLICY IF EXISTS "Customers can submit payment proof for their order" ON public.payment_records;
 CREATE POLICY "Customers can submit payment proof for their order"
   ON public.payment_records FOR INSERT
-  WITH CHECK (auth.uid() = user_id OR user_id IS NULL);
+  WITH CHECK (auth.uid() = user_id OR public.is_admin());
 
+DROP POLICY IF EXISTS "Admins can update and verify payment records" ON public.payment_records;
 CREATE POLICY "Admins can update and verify payment records"
   ON public.payment_records FOR UPDATE
   USING (public.is_admin());
 
 -- CART POLICIES
+DROP POLICY IF EXISTS "Users manage own cart" ON public.carts;
 CREATE POLICY "Users manage own cart"
   ON public.carts FOR ALL
   USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users manage own cart items" ON public.cart_items;
 CREATE POLICY "Users manage own cart items"
   ON public.cart_items FOR ALL
   USING (
@@ -409,19 +434,23 @@ ALTER TABLE public.commission_ledgers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.seller_payouts ENABLE ROW LEVEL SECURITY;
 
 -- SELLER PROFILES POLICIES
+DROP POLICY IF EXISTS "Public can view approved seller stores" ON public.seller_profiles;
 CREATE POLICY "Public can view approved seller stores"
   ON public.seller_profiles FOR SELECT
   USING (status = 'approved' OR id = auth.uid() OR public.is_admin());
 
+DROP POLICY IF EXISTS "Users can register their seller profile" ON public.seller_profiles;
 CREATE POLICY "Users can register their seller profile"
   ON public.seller_profiles FOR INSERT
   WITH CHECK (auth.uid() = id);
 
+DROP POLICY IF EXISTS "Sellers can update their own profile details" ON public.seller_profiles;
 CREATE POLICY "Sellers can update their own profile details"
   ON public.seller_profiles FOR UPDATE
   USING (auth.uid() = id OR public.is_admin());
 
 -- SELLER ORDERS POLICIES
+DROP POLICY IF EXISTS "Sellers view own sub-orders, customers view their parent sub-orders" ON public.seller_orders;
 CREATE POLICY "Sellers view own sub-orders, customers view their parent sub-orders"
   ON public.seller_orders FOR SELECT
   USING (
@@ -433,28 +462,42 @@ CREATE POLICY "Sellers view own sub-orders, customers view their parent sub-orde
     )
   );
 
+DROP POLICY IF EXISTS "Sellers can update fulfillment and tracking on own sub-orders" ON public.seller_orders;
 CREATE POLICY "Sellers can update fulfillment and tracking on own sub-orders"
   ON public.seller_orders FOR UPDATE
   USING (seller_id = auth.uid() OR public.is_admin());
 
-CREATE POLICY "Anyone can insert seller sub-orders on order placement"
+DROP POLICY IF EXISTS "Anyone can insert seller sub-orders on order placement" ON public.seller_orders;
+DROP POLICY IF EXISTS "Admins or order owners insert seller sub-orders" ON public.seller_orders;
+CREATE POLICY "Admins or order owners insert seller sub-orders"
   ON public.seller_orders FOR INSERT
-  WITH CHECK (true);
+  WITH CHECK (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.orders o
+      WHERE o.id = seller_orders.parent_order_id
+        AND o.user_id = auth.uid()
+    )
+  );
 
 -- COMMISSION LEDGERS POLICIES
+DROP POLICY IF EXISTS "Sellers view own commission ledger, admins view all" ON public.commission_ledgers;
 CREATE POLICY "Sellers view own commission ledger, admins view all"
   ON public.commission_ledgers FOR SELECT
   USING (seller_id = auth.uid() OR public.is_admin());
 
+DROP POLICY IF EXISTS "Admins manage commission ledger" ON public.commission_ledgers;
 CREATE POLICY "Admins manage commission ledger"
   ON public.commission_ledgers FOR ALL
   USING (public.is_admin());
 
 -- SELLER PAYOUTS POLICIES
+DROP POLICY IF EXISTS "Sellers view their own payout receipts" ON public.seller_payouts;
 CREATE POLICY "Sellers view their own payout receipts"
   ON public.seller_payouts FOR SELECT
   USING (seller_id = auth.uid() OR public.is_admin());
 
+DROP POLICY IF EXISTS "Admins create and manage payout records" ON public.seller_payouts;
 CREATE POLICY "Admins create and manage payout records"
   ON public.seller_payouts FOR ALL
   USING (public.is_admin());
@@ -584,8 +627,12 @@ CREATE POLICY "Admins manage delivery assignments"
   USING (public.is_admin());
 
 DROP POLICY IF EXISTS "Assigned riders update own live GPS, customers view active order GPS" ON public.rider_current_locations;
-CREATE POLICY "Assigned riders update own live GPS, customers view active order GPS"
-  ON public.rider_current_locations FOR ALL
+DROP POLICY IF EXISTS "Scoped read access to active rider GPS" ON public.rider_current_locations;
+DROP POLICY IF EXISTS "Assigned riders write own GPS" ON public.rider_current_locations;
+DROP POLICY IF EXISTS "Assigned riders modify own GPS" ON public.rider_current_locations;
+
+CREATE POLICY "Scoped read access to active rider GPS"
+  ON public.rider_current_locations FOR SELECT
   USING (
     public.is_admin()
     OR EXISTS (
@@ -598,6 +645,64 @@ CREATE POLICY "Assigned riders update own live GPS, customers view active order 
       WHERE da.id = rider_current_locations.assignment_id
       AND o.user_id = auth.uid()
       AND da.gps_sharing_active = TRUE
+    )
+  );
+
+CREATE POLICY "Assigned riders write own GPS"
+  ON public.rider_current_locations FOR INSERT
+  WITH CHECK (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.rider_profiles rp
+      JOIN public.delivery_assignments da ON da.rider_id = rp.id
+      WHERE da.id = rider_current_locations.assignment_id
+      AND rp.id = rider_current_locations.rider_id
+      AND rp.user_id = auth.uid()
+      AND rp.is_verified = TRUE
+    )
+  );
+
+CREATE POLICY "Assigned riders modify own GPS"
+  ON public.rider_current_locations FOR UPDATE
+  USING (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.rider_profiles rp
+      JOIN public.delivery_assignments da ON da.rider_id = rp.id
+      WHERE da.id = rider_current_locations.assignment_id
+      AND rp.id = rider_current_locations.rider_id
+      AND rp.user_id = auth.uid()
+      AND rp.is_verified = TRUE
+    )
+  )
+  WITH CHECK (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.rider_profiles rp
+      JOIN public.delivery_assignments da ON da.rider_id = rp.id
+      WHERE da.id = rider_current_locations.assignment_id
+      AND rp.id = rider_current_locations.rider_id
+      AND rp.user_id = auth.uid()
+      AND rp.is_verified = TRUE
+    )
+  );
+
+DROP POLICY IF EXISTS "Scoped read delivery status history" ON public.delivery_status_history;
+CREATE POLICY "Scoped read delivery status history"
+  ON public.delivery_status_history FOR SELECT
+  USING (
+    public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.delivery_assignments da
+      JOIN public.orders o ON o.id = da.order_id
+      WHERE da.id = delivery_status_history.assignment_id
+      AND o.user_id = auth.uid()
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.delivery_assignments da
+      JOIN public.rider_profiles rp ON rp.id = da.rider_id
+      WHERE da.id = delivery_status_history.assignment_id
+      AND rp.user_id = auth.uid()
     )
   );
 

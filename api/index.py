@@ -22,6 +22,30 @@ def _ensure_ready() -> None:
     global _INITIALIZED
     if _INITIALIZED:
         return
+
+    database_url = os.environ.get('DATABASE_URL', '').strip()
+    is_postgres = bool(database_url and not database_url.startswith('sqlite'))
+    auto_migrate_pg = os.environ.get('AUTO_MIGRATE_ON_COLD_START', '').strip().lower() in {'1', 'true', 'yes'}
+
+    if is_postgres and not auto_migrate_pg:
+        _INITIALIZED = True
+        return
+
+    if is_postgres and auto_migrate_pg:
+        from django.db import connection
+        from django.db.migrations.recorder import MigrationRecorder
+        from store.models import Category
+        from store.seed_data import ensure_seeded
+
+        tables = set(connection.introspection.table_names())
+        if 'django_migrations' not in tables or not MigrationRecorder.Migration.objects.filter(app='store').exists():
+            call_command('migrate', interactive=False, verbosity=0)
+            call_command('secure_supabase_rls', verbosity=0)
+        if not Category.objects.exists():
+            ensure_seeded()
+        _INITIALIZED = True
+        return
+
     try:
         from store.models import Category
         from store.seed_data import ensure_seeded

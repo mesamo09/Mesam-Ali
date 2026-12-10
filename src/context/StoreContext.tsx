@@ -438,13 +438,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const resetPassword = async (email: string): Promise<AuthResponse> => {
-    if (supabase) {
-      const { error } = await supabase.auth.resetPasswordForEmail(email);
-      if (error) return { success: false, error: error.message };
-    }
     const res = await djangoApi.resetPassword(email);
-    if (!res.ok) return { success: false, error: res.data.error || 'Unable to send reset request.' };
-    return { success: true, message: res.data.message || 'Password reset link dispatched.' };
+    let supabaseError: string | undefined;
+    if (supabase) {
+      try {
+        const { error } = await supabase.auth.resetPasswordForEmail(email);
+        if (error) supabaseError = error.message;
+      } catch {
+        // Optional Supabase Auth fallback should not block primary Django reset flow.
+      }
+    }
+    if (res.ok) {
+      return { success: true, message: res.data.message || 'Password reset link dispatched.' };
+    }
+    if (supabase && !supabaseError) {
+      return { success: true, message: 'Password reset link dispatched.' };
+    }
+    return { success: false, error: res.data.error || supabaseError || 'Unable to send reset request.' };
   };
 
   const claimAdminAccount = async (email: string, password: string, fullName?: string): Promise<AuthResponse> => {

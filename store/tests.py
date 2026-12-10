@@ -933,4 +933,140 @@ class CatalogueExpansionDjangoTests(TestCase):
         self.assertEqual(created.vehicle_compatibilities.count(), 2)
 
 
+class DatabaseConnectionSettingsTests(TestCase):
+    def test_build_database_config_sqlite_and_supabase_poolers(self):
+        from mesam_backend.settings import build_database_config
+
+        local_sqlite = build_database_config('', is_vercel=False, env={})
+        self.assertEqual(local_sqlite['ENGINE'], 'django.db.backends.sqlite3')
+        self.assertTrue(str(local_sqlite['NAME']).endswith('db.sqlite3'))
+
+        vercel_sqlite = build_database_config('', is_vercel=True, env={})
+        self.assertEqual(vercel_sqlite['ENGINE'], 'django.db.backends.sqlite3')
+        self.assertEqual(vercel_sqlite['NAME'], '/tmp/mesam_db.sqlite3')
+
+        tx_pooler_url = 'postgresql://postgres:testpass@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres'
+        tx_cfg = build_database_config(tx_pooler_url, is_vercel=False, env={})
+        self.assertEqual(tx_cfg['ENGINE'], 'django.db.backends.postgresql')
+        self.assertEqual(tx_cfg['CONN_MAX_AGE'], 0)
+        self.assertFalse(tx_cfg['CONN_HEALTH_CHECKS'])
+        self.assertTrue(tx_cfg['DISABLE_SERVER_SIDE_CURSORS'])
+        self.assertEqual(tx_cfg['OPTIONS']['sslmode'], 'require')
+
+        session_url = 'postgresql://postgres:testpass@db.exampleproject.supabase.co:5432/postgres'
+        asgi_cfg = build_database_config(session_url, is_vercel=False, env={})
+        self.assertEqual(asgi_cfg['CONN_MAX_AGE'], 60)
+        self.assertTrue(asgi_cfg['CONN_HEALTH_CHECKS'])
+        self.assertTrue(asgi_cfg['DISABLE_SERVER_SIDE_CURSORS'])
+
+        vercel_pg_cfg = build_database_config(
+            session_url,
+            is_vercel=True,
+            env={'DB_SCHEMA': 'mesam_private;DROP TABLE'},
+        )
+        self.assertEqual(vercel_pg_cfg['CONN_MAX_AGE'], 0)
+        self.assertFalse(vercel_pg_cfg['CONN_HEALTH_CHECKS'])
+        self.assertIn('-c search_path=mesam_privateDROPTABLE,public', vercel_pg_cfg['OPTIONS']['options'])
+
+
+class SecureSupabaseRLSCommandTests(TestCase):
+    def test_command_skips_cleanly_on_sqlite(self):
+        import io
+        from django.core.management import call_command
+
+        out = io.StringIO()
+        call_command('secure_supabase_rls', stdout=out)
+        self.assertIn('skipping PostgreSQL RLS enforcement', out.getvalue())
+
+    def test_command_secures_only_django_tables_and_owned_sequences(self):
+        import io
+        from unittest.mock import MagicMock, patch
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        def make_mock_conn(bypass_rls: bool = True):
+            executed = []
+            cursor = MagicMock()
+
+            def execute_side_effect(sql, params=None):
+                executed.append((sql, params))
+                sql_s = ' '.join(sql.split())
+                if 'SELECT current_schema()' in sql_s:
+                    cursor._next_one = ('public',)
+                elif 'FROM pg_roles WHERE rolname = current_user' in sql_s:
+                    cursor._next_one = (False, bypass_rls)
+                elif 'FROM pg_tables' in sql_s:
+                    cursor._next_all = [('auth_user',), ('django_migrations',), ('store_orderitem',), ('store_product',)]
+                elif 'FROM pg_class seq' in sql_s:
+                    cursor._next_all = [('public', 'auth_user_id_seq'), ('public', 'store_orderitem_id_seq')]
+                elif "rolname IN ('anon', 'authenticated')" in sql_s:
+                    cursor._next_all = [('anon',), ('authenticated',)]
+
+            cursor.execute.side_effect = execute_side_effect
+            cursor.fetchone.side_effect = lambda: getattr(cursor, '_next_one', None)
+            cursor.fetchall.side_effect = lambda: getattr(cursor, '_next_all', [])
+
+            conn = MagicMock()
+            conn.vendor = 'postgresql'
+            conn.cursor.return_value.__enter__.return_value = cursor
+            return conn, executed
+
+        # 1. Dry-run emits SQL without executing ALTER/REVOKE statements
+        conn_dry, exec_dry = make_mock_conn(bypass_rls=True)
+        out_dry = io.StringIO()
+        with patch('store.management.commands.secure_supabase_rls.connection', conn_dry):
+            call_command('secure_supabase_rls', dry_run=True, stdout=out_dry)
+        dry_text = out_dry.getvalue()
+        self.assertIn('ALTER TABLE "public"."store_product" ENABLE ROW LEVEL SECURITY;', dry_text)
+        self.assertIn('REVOKE ALL ON SEQUENCE "public"."store_orderitem_id_seq" FROM "anon", "authenticated";', dry_text)
+        self.assertFalse(any('ALTER TABLE' in sql or 'REVOKE ALL' in sql for sql, _ in exec_dry))
+
+        # 2. Live execution targets ONLY Django tables & owned sequences
+        conn_live, exec_live = make_mock_conn(bypass_rls=True)
+        out_live = io.StringIO()
+        with patch('store.management.commands.secure_supabase_rls.connection', conn_live):
+            call_command('secure_supabase_rls', stdout=out_live)
+        mutating_sql = [sql for sql, _ in exec_live if sql.startswith(('ALTER TABLE', 'REVOKE ALL'))]
+        self.assertIn('ALTER TABLE "public"."store_product" ENABLE ROW LEVEL SECURITY;', mutating_sql)
+        self.assertIn('REVOKE ALL ON TABLE "public"."store_product" FROM "anon", "authenticated";', mutating_sql)
+        self.assertIn('REVOKE ALL ON SEQUENCE "public"."store_orderitem_id_seq" FROM "anon", "authenticated";', mutating_sql)
+        self.assertFalse(any('ALL SEQUENCES' in sql for sql in mutating_sql))
+        self.assertFalse(any('delivery_status_history' in sql or 'profiles' in sql for sql in mutating_sql))
+
+        # 3. Safety guard stops if role lacks BYPASSRLS
+        conn_nobypass, _ = make_mock_conn(bypass_rls=False)
+        with patch('store.management.commands.secure_supabase_rls.connection', conn_nobypass):
+            with self.assertRaises(CommandError):
+                call_command('secure_supabase_rls')
+
+
+class VercelColdStartAndPermissionGuardTests(TestCase):
+    def test_vercel_postgres_cold_start_does_not_run_migrations_or_seed(self):
+        import os
+        from unittest.mock import patch
+        import api.index as vercel_api
+
+        vercel_api._INITIALIZED = False
+        try:
+            with patch.dict(
+                os.environ,
+                {'DATABASE_URL': 'postgresql://postgres:pw@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres'},
+                clear=False,
+            ), patch.object(vercel_api, 'call_command') as mock_call, patch('store.seed_data.ensure_seeded') as mock_seed:
+                os.environ.pop('AUTO_MIGRATE_ON_COLD_START', None)
+                vercel_api._ensure_ready()
+                mock_call.assert_not_called()
+                mock_seed.assert_not_called()
+                self.assertTrue(vercel_api._INITIALIZED)
+        finally:
+            vercel_api._INITIALIZED = False
+
+    def test_protected_endpoints_still_reject_unauthorized_requests(self):
+        self.assertEqual(self.client.get('/api/admin/deliveries/').status_code, 401)
+        self.assertEqual(self.client.post('/api/admin/payouts/', data='{}', content_type='application/json').status_code, 401)
+        self.assertEqual(self.client.get('/api/catalog/export/?format=csv').status_code, 401)
+        self.assertEqual(self.client.post('/api/catalog/import/', data='{}', content_type='application/json').status_code, 401)
+
+
+
 

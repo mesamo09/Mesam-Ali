@@ -15,7 +15,10 @@ Vercel serverless functions (`api/index.py`) are stateless and cannot hold persi
 
 2. **Django ASGI + Channels WebSocket Backend (Railway or Render)**:
    - Build command: `pip install -r requirements.txt && python manage.py collectstatic --noinput`
-   - Release / Pre-deploy command: `python manage.py migrate --noinput && python manage.py seed_marketplace`
+   - Release / Pre-deploy command:
+     ```bash
+     python manage.py migrate --noinput && python manage.py secure_supabase_rls && python manage.py seed_marketplace
+     ```
    - Start command:
      ```bash
      daphne -b 0.0.0.0 -p $PORT mesam_backend.asgi:application
@@ -25,7 +28,7 @@ Vercel serverless functions (`api/index.py`) are stateless and cannot hold persi
      - `DJANGO_DEBUG=False`
      - `DJANGO_ALLOWED_HOSTS=api.yourdomain.com,.railway.app,.onrender.com`
      - `CORS_ALLOWED_ORIGINS=https://mesam-ali.vercel.app`
-     - `DATABASE_URL` (Supabase PostgreSQL connection pooler URI)
+     - `DATABASE_URL` (Supabase PostgreSQL connection URI: use `:5432` Session Pooler for persistent Railway/Render workers, or `:6543` Transaction Pooler for Vercel serverless)
      - `REDIS_URL` (Upstash Redis `rediss://...` URL so Channels groups fan out across workers)
      - `GOOGLE_MAPS_SERVER_API_KEY` (optional Geocoding API key, restricted to Geocoding API)
      - Courier secrets: `TCS_WEBHOOK_SECRET`, `LEOPARDS_WEBHOOK_SECRET`, `TRAX_WEBHOOK_SECRET`, `POSTEX_WEBHOOK_SECRET` (plus optional API polling keys).
